@@ -47,24 +47,27 @@
     </div>
   </section>
 
-  <!-- <li hidden> の項目は非表示中。表示するときは hidden を消す -->
-  <nav class="main-nav">
-    <ul>
-      <li><a href="#" data-open="about">3D表示について <span class="ico">↗</span></a></li>
-      <li><a href="#" data-open="grid">全写真<span id="countAll">0</span>点を2Dでみる <span class="ico">⧉</span></a></li>
-      <li hidden><a href="#" class="muted" data-open="news">最新の展覧会 <span class="ico">›</span></a></li>
-      <li hidden><a href="#" class="muted" data-open="news">過去の展覧会 <span class="ico">↗</span></a></li>
-      <li hidden><a href="#" data-open="about">おまけの部屋 <span class="ico">↗</span></a></li>
-      <li><a href="#" data-open="about">グッズ <span class="ico">⧉</span></a></li>
-    </ul>
-  </nav>
+  <!-- PC では2つのナビを画面の左下・右下に、スマホでは2列に並べる -->
+  <div class="navs">
+    <!-- <li hidden> の項目は非表示中。表示するときは hidden を消す -->
+    <nav class="main-nav">
+      <ul>
+        <li><a href="#" data-open="about">3D表示について <span class="ico">↗</span></a></li>
+        <li><a href="#" data-open="grid">全写真<span id="countAll">0</span>点を2Dでみる <span class="ico">⧉</span></a></li>
+        <li hidden><a href="#" class="muted" data-open="news">最新の展覧会 <span class="ico">›</span></a></li>
+        <li hidden><a href="#" class="muted" data-open="news">過去の展覧会 <span class="ico">↗</span></a></li>
+        <li hidden><a href="#" data-open="about">おまけの部屋 <span class="ico">↗</span></a></li>
+        <li><a href="#" data-open="about">グッズ <span class="ico">⧉</span></a></li>
+      </ul>
+    </nav>
 
-  <nav class="sub-nav">
-    <!-- site.config.js の公開ページがここに並びます -->
-    <ul id="siteNav">
-      <li hidden><a href="#" data-open="about">サポーター一覧</a></li>
-    </ul>
-  </nav>
+    <nav class="sub-nav">
+      <!-- site.config.js の公開ページがここに並びます -->
+      <ul id="siteNav">
+        <li hidden><a href="#" data-open="about">サポーター一覧</a></li>
+      </ul>
+    </nav>
+  </div>
 
   <footer class="site-footer">©PHOTO LABORATORY Digital Archive</footer>
 
@@ -100,6 +103,7 @@
     </div>
   </div>
 
+  <script src="pull-refresh.js"></script>
   <script src="site.config.js"></script>
   <script src="data/diary.js"></script>
   <script type="module" src="main.js"></script>

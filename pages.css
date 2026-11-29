@@ -106,10 +106,47 @@ main {
 .d-grid + .d-day { margin-top: 32px; }
 .d-g-title { display: block; margin-top: 6px; font-size: 12px; font-weight: 700; }
 
+/* ============================================================
+ * スマホ（幅 720px 以下）
+ * ============================================================ */
 @media (max-width: 720px) {
-  .p-header { padding-top: 24px; }
-  .p-logo-ja { font-size: 24px; }
-  main { padding-top: 36px; }
+  .p-header {
+    display: block;
+    padding: calc(20px + env(safe-area-inset-top)) var(--gutter) 0;
+  }
+  .p-logo-en { font-size: 12px; }
+  .p-logo-ja { font-size: 28px; }
+
+  /* ナビ：横1列。入りきらないときは横にスクロール。指で押しやすい高さ */
+  .p-nav { margin: 12px calc(var(--gutter) * -1) 0; }
+  .p-nav ul {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0 20px;
+    padding: 0 var(--gutter);
+    font-size: 15px;
+    scrollbar-width: none;
+  }
+  .p-nav ul::-webkit-scrollbar { display: none; }
+  .p-nav li { flex: none; }
+  .p-nav a { display: flex; align-items: center; min-height: 44px; }
+
+  main { padding: 24px var(--gutter) calc(56px + env(safe-area-inset-bottom)); }
+  .p-title { font-size: 20px; }
+  .p-body { font-size: 15px; }
+
+  /* 今日：写真は画面の端から端まで */
+  .d-figure { margin: 12px calc(var(--gutter) * -1); }
+  .d-date { font-size: 13px; }
+  .d-title { font-size: 17px; }
+  .d-text { font-size: 15px; }
+  .d-feed .d-entry + .d-entry { margin-top: 48px; }
+  .d-pager { font-size: 15px; margin-top: 32px; }
+  .d-pager a { display: inline-flex; align-items: center; min-height: 44px; }
+  .d-pager-mid { display: flex; align-items: center; justify-content: center; }
+
+  /* 今日の一覧 */
+  .d-day { font-size: 13px; }
   .d-grid { gap: 6px; }
-  .d-grid li { flex-basis: calc(var(--ar, 1.5) * 110px); }
+  .d-grid li { flex-basis: calc(var(--ar, 1.5) * 85px); }
 }

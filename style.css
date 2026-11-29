@@ -114,6 +114,7 @@ ul { list-style: none; }
 .arrow:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
 /* ---------- ナビ ---------- */
+.navs { display: contents; }   /* PC では包みを無視して、中の2つをそれぞれ固定配置 */
 .main-nav {
   left: var(--gutter);
   bottom: 54px;
@@ -204,18 +205,87 @@ ul { list-style: none; }
 .detail-text code { font-size: 12px; background: #f1f1f1; padding: 1px 5px; border-radius: 3px; }
 
 /* ---------- スマホ ---------- */
+/* ============================================================
+ * スマホ・タブレット（幅 720px 以下）
+ * 画面に貼り付けた配置をやめ、上から順に流れるレイアウトにする。
+ * ページ全体がスクロールできるので、引っ張って更新も効く。
+ * ============================================================ */
 @media (max-width: 720px) {
-  .site-header { top: 24px; }
-  .logo-ja { font-size: 32px; }
-  .tagline-en { top: 28px; }
-  .item-panel {
-    top: auto;
-    bottom: 190px;
-    transform: none;
-    left: var(--gutter);
-    justify-content: space-between;
+  html, body { height: auto; }
+  body {
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+    padding-bottom: env(safe-area-inset-bottom);
   }
-  .main-nav { bottom: 40px; font-size: 12px; }
-  .main-nav li + li { margin-top: 6px; }
-  .sub-nav { bottom: 40px; font-size: 11px; }
+  .site-header, .tagline-en, .item-panel, .main-nav, .sub-nav, .site-footer {
+    position: static;
+    transform: none;
+  }
+
+  /* ヘッダー：ロゴと英字を横並び */
+  .site-header {
+    order: 1;
+    padding: calc(20px + env(safe-area-inset-top)) var(--gutter) 0;
+  }
+  .logo-en { font-size: 13px; }
+  .logo-ja { font-size: 34px; }
+  .tagline { font-size: 12px; margin-top: 10px; }
+  .tagline-en { display: none; }
+
+  /* 3D：画面の幅いっぱい、高さは画面の 55% 程度 */
+  #stage {
+    order: 2;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: clamp(300px, 56svh, 560px);
+    margin-top: 8px;
+    touch-action: none;          /* 写真の上では指で回す。ページのスクロールは写真の外で */
+  }
+  #loading { position: absolute; top: calc(env(safe-area-inset-top) + 50svh); }
+
+  /* 写真の情報と ← → */
+  .item-panel {
+    order: 3;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 4px var(--gutter) 0;
+  }
+  .item-title { font-size: 16px; margin-bottom: 10px; }
+  .item-meta { font-size: 12px; line-height: 1.9; }
+  .arrows { gap: 10px; }
+  .arrow { width: 48px; height: 48px; font-size: 18px; }
+
+  /* ナビ：左右2列。指で押しやすい高さにする */
+  .main-nav, .sub-nav { order: 4; font-size: 15px; }
+  .navs {
+    order: 4;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 24px;
+    padding: 32px var(--gutter) 8px;
+    margin-top: auto;
+  }
+  .main-nav li + li, .sub-nav li + li { margin-top: 0; }
+  .main-nav a, .sub-nav a { display: flex; align-items: center; min-height: 44px; }
+
+  .site-footer {
+    order: 5;
+    text-align: center;
+    font-size: 10px;
+    padding: 16px var(--gutter) 20px;
+  }
+
+  /* 全写真一覧（下の文字が透けないよう不透明に） */
+  .overlay { background: var(--bg); }
+  .overlay-inner { padding: calc(24px + env(safe-area-inset-top)) var(--gutter) 60px; }
+  .close { width: 48px; height: 48px; }
+  .grid { gap: 6px; }
+  .grid li { flex-basis: calc(var(--ar, 1.5) * 85px); }
+  .grid-day h3 { font-size: 13px; }
+  .detail-text { font-size: 15px; }
 }

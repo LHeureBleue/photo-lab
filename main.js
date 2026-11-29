@@ -40,19 +40,48 @@ controls.rotateSpeed = 0.7;
 const pivot = new THREE.Group();
 scene.add(pivot);
 
+/*
+ * 大きさ合わせ
+ * PC：3D は画面いっぱい（まわりに文字が重なるので、写真は小さめ）
+ * スマホ：3D は画面の上半分の枠（#stage）。その枠に写真がちょうど収まる距離にする
+ */
+const mobile = matchMedia("(max-width: 720px)");
+let viewDist = 7;
+function fitDistance(w, h) {
+  if (!mobile.matches) return 7;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const need = 1.8 * 1.22 / 2;                       // 写真の長辺 1.8 に少し余白
+  return Math.max(need / tanV, need / (tanV * (w / h)));
+}
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = stage.clientWidth || window.innerWidth;
+  const h = stage.clientHeight || window.innerHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
-  // 縦長（スマホ）では少し引き、写真を画面の上寄りに置いて情報欄と重ならないようにする
-  const portrait = w < h;
-  controls.target.set(0, portrait ? -0.45 : 0, 0);
-  camera.position.set(0, controls.target.y, portrait ? 10.5 : 7);
   camera.updateProjectionMatrix();
+  // 向きはそのままに、距離だけ合わせ直す（スマホでツールバーが出入りしても向きが戻らないように）
+  const next = fitDistance(w, h);
+  const dir = camera.position.clone().sub(controls.target);
+  camera.position.copy(controls.target).add(dir.lengthSq() ? dir.setLength(next) : new THREE.Vector3(0, 0, next));
+  controls.minDistance = next * 0.4;
+  controls.maxDistance = next * 1.7;
+  viewDist = next;
 }
-window.addEventListener("resize", resize);
+function home() {                                    // 正面の向きに戻す
+  controls.target.set(0, 0, 0);
+  camera.position.set(0, 0, viewDist);
+}
+new ResizeObserver(resize).observe(stage);
 resize();
-renderer.domElement.addEventListener("dblclick", resize);   // ダブルクリックで元の向きに
+home();
+renderer.domElement.addEventListener("dblclick", home);   // ダブルクリックで元の向きに
+// スマホ：指でダブルタップしても元の向きに（タッチでは dblclick が来ないことがあるため）
+let lastTap = 0;
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (e.pointerType !== "touch") return;
+  const now = performance.now();
+  if (now - lastTap < 300) { home(); lastTap = 0; } else lastTap = now;
+});
 
 /* ============================================================
  * 切り替え
