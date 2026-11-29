@@ -4,10 +4,15 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300138";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300201";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
+// 表紙で3D表示する写真と順番。data/cover.js で選んであればその写真だけをその順に、
+// 何も選んでいなければすべての写真を新しい順に（管理アプリの ★ で選ぶ）
+const byId = new Map(ITEMS.map((it) => [it.id, it]));
+const PICKED = (window.COVER || []).map((id) => byId.get(id)).filter(Boolean);
+const SEQ = PICKED.length ? PICKED : ITEMS;
 const $ = (id) => document.getElementById(id);
 
 const W = ["日", "月", "火", "水", "木", "金", "土"];
@@ -119,9 +124,9 @@ let leaving = null;
 let token = 0;
 
 async function show(i, dir = 1) {
-  if (!ITEMS.length) return;
-  index = (i + ITEMS.length) % ITEMS.length;
-  const item = ITEMS[index];
+  if (!SEQ.length) return;
+  index = (i + SEQ.length) % SEQ.length;
+  const item = SEQ[index];
   renderInfo(item);
   history.replaceState(null, "", "#" + item.id);
 
@@ -151,8 +156,17 @@ function renderInfo(item) {
   info.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
     { duration: 400, easing: "ease-out" });
   $("itemName").textContent = item.title || fmt(item.date);
-  $("metaDate").textContent = fmt(item.date);
-  $("metaNo").textContent = `${index + 1} / ${ITEMS.length}`;
+  // 情報欄は英語・数字だけで（2026.11.22 Sun）
+  const [yy, mm, dd] = item.date.split("-");
+  $("metaDate").textContent = `${yy}.${mm}.${dd} ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(+yy, mm - 1, +dd).getDay()]}`;
+  // 撮影情報：あるものだけ（位置情報などは元から入っていない）
+  const x = item.exif || {};
+  const exp = [x.f && `F${x.f}`, x.shutter && `${x.shutter}s`, x.iso && `ISO${x.iso}`, x.focal && `${x.focal}mm`]
+    .filter(Boolean).join(" ");
+  for (const [row, cell, val] of [["rowCamera", "metaCamera", x.camera], ["rowLens", "metaLens", x.lens], ["rowExp", "metaExp", exp]]) {
+    $(row).hidden = !val;
+    $(cell).textContent = val || "";
+  }
   $("itemTitle").href = `diary.html?d=${item.id}`;
 }
 
@@ -316,7 +330,12 @@ function buildGrid() {
       name.textContent = item.title;
       btn.appendChild(name);
     }
-    btn.addEventListener("click", () => { closeAll(); show(i, i >= index ? 1 : -1); });
+    btn.addEventListener("click", () => {
+      const k = SEQ.indexOf(item);
+      if (k < 0) { location.href = `diary.html?d=${encodeURIComponent(item.id)}`; return; }   // 表紙に選んでいない写真は1枚表示へ
+      closeAll();
+      show(k, k >= index ? 1 : -1);
+    });
     if (item.w && item.h) li.style.setProperty("--ar", (item.w / item.h).toFixed(4));   // 写真の縦横比
     li.appendChild(btn);
     list.appendChild(li);
@@ -328,13 +347,13 @@ function buildGrid() {
  * ============================================================ */
 await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
 buildGrid();
-if (!ITEMS.length) $("loading").textContent = "まだ写真がありません";
-const start = Math.max(0, ITEMS.findIndex((it) => "#" + it.id === location.hash));
+if (!SEQ.length) $("loading").textContent = "まだ写真がありません";
+const start = Math.max(0, SEQ.findIndex((it) => "#" + it.id === location.hash));
 show(start);
 tick();
 
 // URL の #id が直接書き換えられたときも追従する
 window.addEventListener("hashchange", () => {
-  const i = ITEMS.findIndex((it) => "#" + it.id === location.hash);
+  const i = SEQ.findIndex((it) => "#" + it.id === location.hash);
   if (i >= 0 && i !== index) show(i, i > index ? 1 : -1);
 });

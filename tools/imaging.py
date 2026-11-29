@@ -78,7 +78,9 @@ def safe_exif(im: Image.Image) -> dict:
     out = {}
     make, model = str(ex.get(0x010F, "")).strip(), str(ex.get(0x0110, "")).strip()
     if model:
-        out["camera"] = model if not make or model.lower().startswith(make.lower()) else f"{make} {model}"
+        # "NIKON CORPORATION" + "NIKON D850" → "NIKON D850"、"SONY" + "ILCE-7M5" → "SONY ILCE-7M5"
+        brand = make.split()[0] if make else ""
+        out["camera"] = model if not brand or model.lower().startswith(brand.lower()) else f"{brand} {model}"
     lens = str(sub.get(0xA434, "")).strip()
     if any(c.isalnum() for c in lens) and "--" not in lens:   # マニュアルレンズ等は "----" "-- mm f/--" になるので除く
         out["lens"] = lens

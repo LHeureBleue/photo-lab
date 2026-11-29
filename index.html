@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Kurenaido&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202611300138">
+  <link rel="stylesheet" href="style.css?v=202611300201">
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -37,8 +37,11 @@
         <span id="itemName">—</span><span class="chev" aria-hidden="true">›</span>
       </a>
       <dl class="item-meta">
-        <div><dt>日付</dt><dd id="metaDate">—</dd></div>
-        <div><dt>番号</dt><dd id="metaNo">—</dd></div>
+        <div><dt>date</dt><dd id="metaDate">—</dd></div>
+        <!-- 撮影情報（ある項目だけ出す） -->
+        <div id="rowCamera" hidden><dt>camera</dt><dd id="metaCamera"></dd></div>
+        <div id="rowLens" hidden><dt>lens</dt><dd id="metaLens"></dd></div>
+        <div id="rowExp" hidden><dt>exposure</dt><dd id="metaExp"></dd></div>
       </dl>
     </div>
     <div class="arrows">
@@ -108,9 +111,10 @@
     </div>
   </div>
 
-  <script src="pull-refresh.js?v=202611300138"></script>
-  <script src="site.config.js?v=202611300138"></script>
-  <script src="data/diary.js?v=202611300138"></script>
-  <script type="module" src="main.js?v=202611300138"></script>
+  <script src="pull-refresh.js?v=202611300201"></script>
+  <script src="site.config.js?v=202611300201"></script>
+  <script src="data/diary.js?v=202611300201"></script>
+  <script src="data/cover.js?v=202611300201"></script>
+  <script type="module" src="main.js?v=202611300201"></script>
 </body>
 </html>
