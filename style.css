@@ -34,7 +34,16 @@ ul { list-style: none; }
   cursor: grab;
 }
 #stage:active { cursor: grabbing; }
-#stage canvas { display: block; }
+/* 描画は画面全体に固定（拡大した写真が途中で切れないように）。操作は #stage が受け取る */
+#stage canvas {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
 
 #loading {
   position: fixed;
@@ -225,6 +234,8 @@ ul { list-style: none; }
     position: static;
     transform: none;
   }
+  /* 文字やボタンは写真より手前に（PC と同じく、拡大した写真の上に文字が乗る） */
+  .site-header, .item-panel, .navs, .site-footer { position: relative; inset: auto; z-index: 1; }
 
   /* ヘッダー：ロゴと英字を横並び */
   .site-header {

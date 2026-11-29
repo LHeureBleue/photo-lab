@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611292207";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611292231";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -19,16 +19,25 @@ const fmt = (d) => {
 /* ============================================================
  * 3D シーン
  * ============================================================ */
+/*
+ * 3D の描き方
+ * - 描画用の canvas は、PC でもスマホでも「画面全体」に固定して敷く。
+ *   そのため、拡大した写真は文字の後ろまで、画面の端まで広がる（途中で切れない）。
+ * - 写真の位置と操作を受け付ける場所は #stage（PC：画面全体／スマホ：上半分の枠）。
+ *   毎フレーム #stage の位置に合わせてカメラの視野をずらすので、スマホで
+ *   ページをスクロールしても写真は枠と一緒に動く。
+ */
 const stage = $("stage");
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-stage.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+stage.appendChild(canvas);
 
 const scene = new THREE.Scene();
 setupPhotoScene(renderer, scene);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
 
-const controls = new OrbitControls(camera, renderer.domElement);
+const controls = new OrbitControls(camera, stage);   // 指・マウスの操作は #stage で受け取る
 controls.enablePan = false;
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -42,8 +51,8 @@ scene.add(pivot);
 
 /*
  * 大きさ合わせ
- * PC：3D は画面いっぱい（まわりに文字が重なるので、写真は小さめ）
- * スマホ：3D は画面の上半分の枠（#stage）。その枠に写真がちょうど収まる距離にする
+ * PC：#stage は画面いっぱい（まわりに文字が重なるので、写真は小さめ）
+ * スマホ：#stage は画面の上半分の枠。その枠に写真がちょうど収まる距離にする
  */
 const mobile = matchMedia("(max-width: 720px)");
 let viewDist = 7;
@@ -56,9 +65,6 @@ function fitDistance(w, h) {
 function resize() {
   const w = stage.clientWidth || window.innerWidth;
   const h = stage.clientHeight || window.innerHeight;
-  renderer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
   // 向きはそのままに、距離だけ合わせ直す（スマホでツールバーが出入りしても向きが戻らないように）
   const next = fitDistance(w, h);
   const dir = camera.position.clone().sub(controls.target);
@@ -80,8 +86,29 @@ if (location.search.includes("debug")) window.__cover = { camera, controls, pivo
 // 指の操作では使わない（2本指で拡大して離したときや、2回タップしたときに
 // 勝手に元の大きさへ戻ってしまうため）
 let lastPointer = "mouse";
-renderer.domElement.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; });
-renderer.domElement.addEventListener("dblclick", () => { if (lastPointer === "mouse") home(); });
+stage.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; });
+stage.addEventListener("dblclick", () => { if (lastPointer === "mouse") home(); });
+
+/*
+ * 画面全体の canvas に、#stage を基準にした絵を描く
+ * #stage の枠を「本来の画面」とみなし、そこからはみ出す部分まで含めて描く
+ * （three.js の setViewOffset で、視野を #stage の位置にずらす）
+ */
+let canvasW = 0, canvasH = 0;
+function fitView() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (w !== canvasW || h !== canvasH) {           // 画面の大きさが変わったときだけ作り直す
+    canvasW = w; canvasH = h;
+    renderer.setSize(w, h, false);
+  }
+  const s = stage.getBoundingClientRect();
+  const c = canvas.getBoundingClientRect();
+  if (!s.width || !s.height) return;
+  camera.aspect = s.width / s.height;
+  camera.setViewOffset(s.width, s.height, c.left - s.left, c.top - s.top, w, h);
+  camera.updateProjectionMatrix();
+}
 
 /* ============================================================
  * 切り替え
@@ -203,6 +230,7 @@ function tick() {
 
   controls.update();
   updateFlex(dt);
+  fitView();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
