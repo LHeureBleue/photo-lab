@@ -43,6 +43,9 @@ img { max-width: 100%; display: block; }
 .p-nav a:hover, .p-nav a[aria-current] { text-decoration: underline; text-underline-offset: 4px; }
 .p-nav a.is-private { color: var(--muted); }
 
+/* メニューボタン（スマホだけ表示） */
+.p-menu-btn { display: none; }
+
 /* ---------- 本文 ---------- */
 main {
   flex: 1;
@@ -94,6 +97,39 @@ main {
 .d-pager > :nth-child(2) { justify-self: center; }
 .d-pager > :last-child { justify-self: end; text-align: right; }
 
+/* 1枚表示：写真は高さ固定の枠に収める（縦でも横でもボタンの位置が同じになる） */
+.d-single .d-figure {
+  height: min(72vh, 720px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.d-single .d-figure img { width: 100%; height: 100%; object-fit: contain; background: none; }
+.d-single .d-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.d-single .d-text { margin-top: 24px; }
+.d-back { display: inline-flex; align-items: baseline; gap: .8em; }
+.d-back .d-page-no { font-size: 11px; }
+.d-arrows { display: flex; gap: 10px; }
+.d-arrow {
+  width: 40px; height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid #555;
+  border-radius: 50%;
+  font-size: 15px;
+  transition: background .2s, color .2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.d-arrow[aria-disabled] { opacity: .25; }
+a.d-arrow:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); text-decoration: none; }
+
 /* ---------- 今日の一覧 ---------- */
 .d-month + .d-month { margin-top: 48px; }
 .d-month h2 { font-size: 14px; letter-spacing: .06em; margin-bottom: 16px; padding-left: 10px; border-left: 1.5px solid var(--line); }
@@ -115,26 +151,67 @@ main {
  * スマホ（幅 720px 以下）
  * ============================================================ */
 @media (max-width: 720px) {
+  /* ヘッダー：ロゴは小さめ、右に丸いメニューボタン */
   .p-header {
-    display: block;
-    padding: calc(20px + env(safe-area-inset-top)) var(--gutter) 0;
-  }
-  .p-logo-en { font-size: 12px; }
-  .p-logo-ja { font-size: 28px; }
-
-  /* ナビ：横1列。入りきらないときは横にスクロール。指で押しやすい高さ */
-  .p-nav { margin: 12px calc(var(--gutter) * -1) 0; }
-  .p-nav ul {
+    position: relative;
+    z-index: 20;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 0 20px;
-    padding: 0 var(--gutter);
-    font-size: 15px;
-    scrollbar-width: none;
+    align-items: center;
+    padding: calc(16px + env(safe-area-inset-top)) var(--gutter) 0;
+    background: var(--bg);
   }
-  .p-nav ul::-webkit-scrollbar { display: none; }
-  .p-nav li { flex: none; }
-  .p-nav a { display: flex; align-items: center; min-height: 44px; }
+  .p-logo, .p-menu-btn { position: relative; z-index: 11; }   /* 開いたメニューの上に出す */
+  .p-logo-en { font-size: 9px; margin-bottom: 3px; }
+  .p-logo-ja { font-size: 21px; }
+
+  .p-menu-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border: 1.5px solid var(--line);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--fg);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .p-menu-ico { position: relative; width: 20px; height: 14px; }
+  .p-menu-ico i {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 1.5px;
+    background: currentColor;
+    transition: transform .25s, opacity .2s, top .25s;
+  }
+  .p-menu-ico i:nth-child(1) { top: 0; }
+  .p-menu-ico i:nth-child(2) { top: 6.25px; }
+  .p-menu-ico i:nth-child(3) { top: 12.5px; }
+  /* 開いているときは × */
+  .menu-open .p-menu-ico i:nth-child(1) { top: 6.25px; transform: rotate(45deg); }
+  .menu-open .p-menu-ico i:nth-child(2) { opacity: 0; }
+  .menu-open .p-menu-ico i:nth-child(3) { top: 6.25px; transform: rotate(-45deg); }
+
+  /* メニュー：ボタンの下に小さなパネルで縦積み（画面全体は覆わない） */
+  .p-nav {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: calc(var(--gutter) - 12px);
+    z-index: 10;
+    padding: 18px 40px 22px 28px;
+    background: var(--bg);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .07);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity .18s, transform .18s, visibility 0s .18s;
+  }
+  .menu-open .p-nav { visibility: visible; opacity: 1; transform: none; transition: opacity .18s, transform .18s; }
+  .p-nav ul { display: block; font-size: 16px; font-weight: 400; letter-spacing: .04em; }
+  .p-nav a { display: flex; align-items: center; min-height: 40px; white-space: nowrap; }
+  .p-nav a[aria-current] { text-decoration: none; color: var(--muted); }
 
   main { padding: 24px var(--gutter) calc(56px + env(safe-area-inset-bottom)); }
   .p-title { font-size: 20px; }
@@ -149,6 +226,10 @@ main {
   .d-pager { font-size: 15px; margin-top: 32px; }
   .d-pager a { display: inline-flex; align-items: center; min-height: 44px; }
   .d-pager-mid { display: flex; align-items: center; justify-content: center; }
+  /* 1枚表示：枠は画面の高さの約6割。写真は枠の中で端から端まで */
+  .d-single .d-figure { height: min(62svh, 133vw); margin-bottom: 8px; }
+  .d-arrow { width: 48px; height: 48px; font-size: 18px; }
+  .d-single .d-pager a.d-arrow { display: grid; }
 
   /* 今日の一覧 */
   .d-day { font-size: 13px; }

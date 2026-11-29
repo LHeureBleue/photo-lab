@@ -33,7 +33,30 @@
     const li = el("li"); li.append(a); ul.append(li);
   });
   nav.append(ul);
-  header.append(logo, nav);
+  nav.id = "siteMenu";
+
+  // スマホ：丸い3本線ボタンでメニューを開閉（PC では横並びのまま、ボタンは出さない）
+  const menuBtn = el("button", {
+    type: "button", class: "p-menu-btn",
+    "aria-controls": "siteMenu", "aria-expanded": "false", "aria-label": "メニューを開く",
+  });
+  menuBtn.innerHTML = '<span class="p-menu-ico" aria-hidden="true"><i></i><i></i><i></i></span>';
+  const setMenu = (open) => {
+    document.body.classList.toggle("menu-open", open);
+    menuBtn.setAttribute("aria-expanded", String(open));
+    menuBtn.setAttribute("aria-label", open ? "メニューを閉じる" : "メニューを開く");
+  };
+  menuBtn.addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
+  nav.addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+  document.addEventListener("click", (e) => {   // パネルの外を押したら閉じる
+    if (document.body.classList.contains("menu-open") && !e.target.closest(".p-nav, .p-menu-btn")) setMenu(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("menu-open")) { setMenu(false); menuBtn.focus(); }
+  });
+  window.addEventListener("pageshow", () => setMenu(false));   // 戻るボタンで戻ったとき開いたままにしない
+
+  header.append(logo, menuBtn, nav);
   document.body.prepend(header);
   document.body.append(el("footer", { class: "p-footer" }, `©${SITE.nameEn} Digital Archive`));
 
@@ -96,24 +119,48 @@
       // 1件表示
       const entry = DIARY[i];
       const art = entryEl(entry, true);
+      art.classList.add("d-single");
       // 写真1枚ずつ送る。順番は「今日の一覧」・表紙と同じ（一覧で次に並んでいる写真が「次」）
-      const pager = el("nav", { class: "d-pager", "aria-label": "前後の写真" });
+      // 写真は高さ固定の枠に収めるので、縦でも横でもボタンの位置は変わらない
       const prev = DIARY[i - 1], next = DIARY[i + 1];
-      pager.append(
-        prev ? el("a", { href: `diary.html?d=${prev.id}`, rel: "prev" }, "← 前の写真") : el("span"),
-        el("span", { class: "d-pager-mid" }),
-        next ? el("a", { href: `diary.html?d=${next.id}`, rel: "next" }, "次の写真 →") : el("span"),
-      );
-      pager.children[1].append(
-        el("a", { href: "diary-all.html" }, "一覧"),
-        el("span", { class: "d-page-no" }, `${i + 1} / ${DIARY.length}`),
-      );
-      art.append(pager);
+      const go = (e) => { if (e) location.href = `diary.html?d=${e.id}`; };
+      const arrow = (target, rel, label, mark) => {
+        const a = el(target ? "a" : "span", { class: "d-arrow", "aria-label": label }, mark);
+        if (target) { a.href = `diary.html?d=${target.id}`; a.rel = rel; }
+        else a.setAttribute("aria-disabled", "true");
+        return a;
+      };
+      const pager = el("nav", { class: "d-pager", "aria-label": "前後の写真" });
+      const back = el("a", { href: "diary-all.html", class: "d-back" }, "一覧");
+      back.append(el("span", { class: "d-page-no" }, `${i + 1} / ${DIARY.length}`));
+      const arrows = el("div", { class: "d-arrows" });
+      arrows.append(arrow(prev, "prev", "前の写真", "←"), arrow(next, "next", "次の写真", "→"));
+      pager.append(back, arrows);
+      art.querySelector(".d-figure").after(pager);   // 写真のすぐ下（ひとことはその下）
       main.append(art);
       document.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowLeft" && prev) location.href = `diary.html?d=${prev.id}`;
-        if (e.key === "ArrowRight" && next) location.href = `diary.html?d=${next.id}`;
+        if (e.key === "ArrowLeft") go(prev);
+        if (e.key === "ArrowRight") go(next);
       });
+
+      // スワイプ：左へ払うと次、右へ払うと前（2本指の拡大中や縦スクロールは無視）
+      const fig = art.querySelector(".d-figure");
+      let sx = 0, sy = 0, multi = false;
+      fig.addEventListener("touchstart", (e) => {
+        multi = e.touches.length > 1;
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      }, { passive: true });
+      fig.addEventListener("touchmove", (e) => { if (e.touches.length > 1) multi = true; }, { passive: true });
+      fig.addEventListener("touchend", (e) => {
+        if (multi || (window.visualViewport && visualViewport.scale > 1.01)) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - sx, dy = t.clientY - sy;
+        if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        go(dx < 0 ? next : prev);
+      });
+
+      // 次・前の写真を先に読んでおく（送ったときにすぐ出るように）
+      [next, prev].forEach((e) => { if (e) { const im = new Image(); im.src = e.image; } });
       document.title = `${entry.title || fmt(entry.date)} – ${SITE.name}`;
     } else {
       // 縦に並べる
