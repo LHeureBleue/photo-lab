@@ -62,8 +62,45 @@
 
   if (page) document.title = `${page.title} – ${SITE.name}`;
 
-  /* ---------- 非公開ページ ---------- */
   const main = document.querySelector("main");
+
+  /* ---------- 文章のページ（About・Profile など） ----------
+   * 本文は data/pages.js に書く。書き方:
+   *   空行 … 段落の区切り
+   *   ## 見出し … 小見出し
+   *   [文字](URL) … リンク（http・https・mailto・サイト内のみ）
+   *   段落の中の改行は、そのまま改行になる
+   */
+  const body = (window.PAGES || {})[slug];
+  if (page && typeof body === "string") {
+    main.innerHTML = "";
+    main.append(el("h1", { class: "p-title" }, page.title));
+    const box = el("div", { class: "p-body" });
+    const inline = (parent, text) => {
+      const re = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+      let last = 0, m;
+      const plain = (t) => t.split("\n").forEach((line, k) => { if (k) parent.append(el("br")); parent.append(line); });
+      while ((m = re.exec(text))) {
+        plain(text.slice(last, m.index));
+        const href = m[2];
+        if (/^(https?:|mailto:|[\w./?#=&-]+$)/i.test(href) && !/^javascript:/i.test(href)) {
+          const a = el("a", { href }, m[1]);
+          if (/^https?:/i.test(href)) { a.target = "_blank"; a.rel = "noopener"; }
+          parent.append(a);
+        } else plain(m[0]);
+        last = re.lastIndex;
+      }
+      plain(text.slice(last));
+    };
+    body.trim().split(/\n\s*\n/).forEach((block) => {
+      const b = block.trim();
+      if (b.startsWith("## ")) { box.append(el("h2", {}, b.slice(3).trim())); return; }
+      const p = el("p"); inline(p, b); box.append(p);
+    });
+    main.append(box);
+  }
+
+  /* ---------- 非公開ページ ---------- */
   if (page && !page.public) {
     const robots = el("meta", { name: "robots", content: "noindex, nofollow" });
     document.head.append(robots);
@@ -181,9 +218,10 @@
 
   /* ---------- 今日の一覧 ---------- */
   if (slug === "diary-all") {
-    main.append(el("p", { class: "p-lead" }, `全 ${DIARY.length} 件`));
+    const items = DIARY;
+    main.append(el("p", { class: "p-lead" }, `全 ${items.length} 件`));
     const groups = new Map();
-    DIARY.forEach((e) => {
+    items.forEach((e) => {
       const key = e.date.slice(0, 7);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(e);
@@ -202,7 +240,7 @@
           sec.append(grid);
         }
         const a = el("a", { href: `diary.html?d=${e.id}`, "aria-label": e.title || fmt(e.date) });
-        a.append(el("img", { src: e.image, alt: "", loading: "lazy" }));
+        a.append(el("img", { src: e.thumb || e.image, alt: "", loading: "lazy" }));   // 一覧は軽いサムネイル
         if (e.title) a.append(el("span", { class: "d-g-title" }, e.title));
         const li = el("li"); li.append(a); grid.append(li);
         if (e.w && e.h) li.style.setProperty("--ar", (e.w / e.h).toFixed(4));   // 写真の縦横比

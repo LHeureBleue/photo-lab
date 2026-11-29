@@ -130,6 +130,7 @@ main {
 .d-arrow[aria-disabled] { opacity: .25; }
 a.d-arrow:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); text-decoration: none; }
 
+
 /* ---------- 今日の一覧 ---------- */
 .d-month + .d-month { margin-top: 48px; }
 .d-month h2 { font-size: 14px; letter-spacing: .06em; margin-bottom: 16px; padding-left: 10px; border-left: 1.5px solid var(--line); }

@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300035";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300136";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -308,7 +308,7 @@ function buildGrid() {
     btn.type = "button";
     btn.setAttribute("aria-label", item.title || fmt(item.date));
     const img = document.createElement("img");
-    img.alt = ""; img.loading = "lazy"; img.src = item.image;
+    img.alt = ""; img.loading = "lazy"; img.src = item.thumb || item.image;   // 一覧は軽いサムネイル
     btn.appendChild(img);
     if (item.title) {                                  // 見出しがある写真だけ名前を添える
       const name = document.createElement("span");
