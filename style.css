@@ -8,6 +8,8 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* スマホで2回タップしたときの自動拡大を止める（誤操作防止） */
+html { touch-action: manipulation; }
 
 html, body { height: 100%; }
 

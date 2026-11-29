@@ -11,7 +11,7 @@
  */
 window.SITE = {
   name: "宇田写真研究室",
-  nameEn: "UDA PHOTO LABORATORY",
+  nameEn: "UDA PHOTOGRAPHIC LABORATORY",
   pages: [
     { slug: "diary",      href: "diary.html",      title: "今日",       public: true  },
     { slug: "diary-all",  href: "diary-all.html",  title: "今日の一覧", public: true  },

@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611292207";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -63,7 +63,7 @@ function resize() {
   const next = fitDistance(w, h);
   const dir = camera.position.clone().sub(controls.target);
   camera.position.copy(controls.target).add(dir.lengthSq() ? dir.setLength(next) : new THREE.Vector3(0, 0, next));
-  controls.minDistance = next * 0.4;
+  controls.minDistance = next * 0.15;   // 画面からはみ出すほど大きく拡大できる
   controls.maxDistance = next * 1.7;
   viewDist = next;
 }
@@ -74,14 +74,14 @@ function home() {                                    // 正面の向きに戻す
 new ResizeObserver(resize).observe(stage);
 resize();
 home();
-renderer.domElement.addEventListener("dblclick", home);   // ダブルクリックで元の向きに
-// スマホ：指でダブルタップしても元の向きに（タッチでは dblclick が来ないことがあるため）
-let lastTap = 0;
-renderer.domElement.addEventListener("pointerup", (e) => {
-  if (e.pointerType !== "touch") return;
-  const now = performance.now();
-  if (now - lastTap < 300) { home(); lastTap = 0; } else lastTap = now;
-});
+// 調整用：URL に ?debug を付けるとコンソールからカメラを触れる
+if (location.search.includes("debug")) window.__cover = { camera, controls, pivot, stage };
+// マウスのダブルクリックで元の向きに。
+// 指の操作では使わない（2本指で拡大して離したときや、2回タップしたときに
+// 勝手に元の大きさへ戻ってしまうため）
+let lastPointer = "mouse";
+renderer.domElement.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; });
+renderer.domElement.addEventListener("dblclick", () => { if (lastPointer === "mouse") home(); });
 
 /* ============================================================
  * 切り替え

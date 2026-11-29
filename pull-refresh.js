@@ -88,9 +88,10 @@
     arrow.textContent = "↻";
     text.textContent = "更新中…";
     // 写真データを取り直してから再読み込み（キャッシュの古いデータが出ないように）
-    const base = document.querySelector('script[src$="pull-refresh.js"]')?.src || location.href;
+    // ページが実際に読み込んでいる URL（?v= 付き）をそのまま取り直す
+    const data = document.querySelector('script[src*="data/diary.js"]');
     try {
-      await fetch(new URL("data/diary.js", base), { cache: "reload" });
+      if (data) await fetch(data.src, { cache: "reload" });
     } catch (_) { /* オフラインなどは気にせず再読み込み */ }
     location.reload();
   };
