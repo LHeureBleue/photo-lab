@@ -89,7 +89,10 @@ main {
   font-size: 13px;
 }
 .d-pager a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.d-pager > :last-child { text-align: right; }
+/* 前の写真は左端、一覧は真ん中、次の写真は右端（スマホでボタン化しても崩れないよう位置で指定） */
+.d-pager > :first-child { justify-self: start; }
+.d-pager > :nth-child(2) { justify-self: center; }
+.d-pager > :last-child { justify-self: end; text-align: right; }
 
 /* ---------- 今日の一覧 ---------- */
 .d-month + .d-month { margin-top: 48px; }

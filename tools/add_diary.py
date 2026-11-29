@@ -101,6 +101,7 @@ def main() -> None:
         "image": dest.relative_to(ROOT).as_posix(),
         "title": args.title,
         "text": args.text.replace("\\n", "\n"),
+        "src": src.name,                # 元にした写真のファイル名（並べ替えや確認用）
     }
     w, h = image_size(dest)
     if w and h:
