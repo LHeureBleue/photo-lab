@@ -58,7 +58,7 @@
 
   header.append(logo, menuBtn, nav);
   document.body.prepend(header);
-  document.body.append(el("footer", { class: "p-footer" }, `©${SITE.nameEn} Digital Archive`));
+  document.body.append(el("footer", { class: "p-footer" }, `© 2026 ${SITE.nameEn}`));
 
   if (page) document.title = `${page.title} – ${SITE.name}`;
 

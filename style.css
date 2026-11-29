@@ -274,6 +274,53 @@ ul { list-style: none; }
   .arrows { gap: 10px; }
   .arrow { width: 48px; height: 48px; font-size: 18px; }
 
+  .site-footer { margin-top: auto; }
+
+  .site-footer {
+    order: 5;
+    text-align: center;
+    font-size: 10px;
+    padding: 16px var(--gutter) 20px;
+  }
+
+  /* 全写真一覧（下の文字が透けないよう不透明に） */
+  .overlay { background: var(--bg); }
+  .overlay-inner { padding: calc(24px + env(safe-area-inset-top)) var(--gutter) 60px; }
+  .close { width: 48px; height: 48px; }
+  .grid { gap: 6px; }
+  .grid li { flex-basis: calc(var(--ar, 1.5) * 85px); }
+  .grid-day h3 { font-size: 13px; }
+  .detail-text { font-size: 15px; }
+}
+
+/* ============================================================
+ * スマホを横にしたとき（高さ 500px 以下の横長画面）
+ * PC と同じく 3D を画面いっぱいに出し、文字はごく小さく四隅に寄せる。
+ * ナビは縦向きのスマホと同じく、右上の丸いボタンから開く。
+ * ============================================================ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .site-header { top: calc(14px + env(safe-area-inset-top)); }
+  .logo-en { font-size: 9px; margin-bottom: 3px; }
+  .logo-ja { font-size: 22px; }
+  .tagline, .tagline-en { display: none; }
+
+  .item-panel {
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    transform: none;
+    gap: 20px;
+  }
+  .item-title { font-size: 13px; margin-bottom: 6px; }
+  .item-meta { font-size: 9px; line-height: 1.8; }
+  .arrows { gap: 8px; }
+  .arrow { width: 40px; height: 40px; font-size: 16px; }
+
+  .site-footer { bottom: 8px; font-size: 8px; }
+}
+
+/* 丸いメニューボタンとパネル：縦向きのスマホ・横向きのスマホ共通 */
+@media (max-width: 720px), (orientation: landscape) and (max-height: 500px) {
+  .main-nav, .sub-nav { position: static; transform: none; }
   /* メニューボタン：右上の丸い3本線（下層ページと同じ形） */
   .menu-btn {
     position: absolute;
@@ -328,21 +375,18 @@ ul { list-style: none; }
   .main-nav li + li, .sub-nav li + li { margin-top: 0; }
   .main-nav a { display: flex; align-items: center; gap: 4px; min-height: 28px; white-space: nowrap; }
   .main-nav .ico { font-size: 8px; }
-  .site-footer { margin-top: auto; }
+}
 
-  .site-footer {
-    order: 5;
-    text-align: center;
-    font-size: 10px;
-    padding: 16px var(--gutter) 20px;
+/* 横向き：ボタンを少し小さく、パネルは画面の高さに収めて中をスクロール */
+@media (orientation: landscape) and (max-height: 500px) {
+  .menu-btn { top: calc(12px + env(safe-area-inset-top)); width: 40px; height: 40px; }
+  .navs {
+    top: calc(12px + env(safe-area-inset-top) + 46px);
+    max-height: calc(100vh - 70px);
+    overflow-y: auto;
+    padding: 10px 36px 12px 24px;
   }
-
-  /* 全写真一覧（下の文字が透けないよう不透明に） */
-  .overlay { background: var(--bg); }
-  .overlay-inner { padding: calc(24px + env(safe-area-inset-top)) var(--gutter) 60px; }
-  .close { width: 48px; height: 48px; }
-  .grid { gap: 6px; }
-  .grid li { flex-basis: calc(var(--ar, 1.5) * 85px); }
-  .grid-day h3 { font-size: 13px; }
-  .detail-text { font-size: 15px; }
+  .sub-nav a { min-height: 34px; font-size: 15px; }
+  .main-nav { margin-top: 8px; padding-top: 6px; }
+  .main-nav a { min-height: 24px; }
 }
