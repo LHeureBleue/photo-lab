@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Kurenaido&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202611300013">
+  <link rel="stylesheet" href="style.css?v=202611300027">
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -47,8 +47,13 @@
     </div>
   </section>
 
-  <!-- PC では2つのナビを画面の左下・右下に、スマホでは2列に並べる -->
-  <div class="navs">
+  <!-- スマホだけ：丸い3本線ボタンで下のナビを開閉（PC では出さない） -->
+  <button class="menu-btn" id="menuBtn" type="button" aria-controls="navs" aria-expanded="false" aria-label="メニューを開く">
+    <span class="menu-ico" aria-hidden="true"><i></i><i></i><i></i></span>
+  </button>
+
+  <!-- PC では2つのナビを画面の左下・右下に、スマホではメニューボタンの下のパネルに入れる -->
+  <div class="navs" id="navs">
     <!-- <li hidden> の項目は非表示中。表示するときは hidden を消す -->
     <nav class="main-nav">
       <ul>
@@ -103,9 +108,9 @@
     </div>
   </div>
 
-  <script src="pull-refresh.js?v=202611300013"></script>
-  <script src="site.config.js?v=202611300013"></script>
-  <script src="data/diary.js?v=202611300013"></script>
-  <script type="module" src="main.js?v=202611300013"></script>
+  <script src="pull-refresh.js?v=202611300027"></script>
+  <script src="site.config.js?v=202611300027"></script>
+  <script src="data/diary.js?v=202611300027"></script>
+  <script type="module" src="main.js?v=202611300027"></script>
 </body>
 </html>

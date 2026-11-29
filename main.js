@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300013";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300027";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -248,6 +248,23 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") show(index - 1, -1);
   if (e.key === "ArrowRight") show(index + 1, 1);
 });
+
+// スマホのメニュー（丸い3本線ボタン）。PC ではボタンが出ないので何も起きない
+const menuBtn = $("menuBtn");
+function setMenu(on) {
+  document.body.classList.toggle("menu-open", on);
+  menuBtn.setAttribute("aria-expanded", String(on));
+  menuBtn.setAttribute("aria-label", on ? "メニューを閉じる" : "メニューを開く");
+}
+menuBtn.addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
+$("navs").addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+document.addEventListener("click", (e) => {   // パネルの外を押したら閉じる
+  if (document.body.classList.contains("menu-open") && !e.target.closest("#navs, #menuBtn")) setMenu(false);
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("menu-open")) { setMenu(false); menuBtn.focus(); }
+});
+window.addEventListener("pageshow", () => setMenu(false));
 
 function open(id) { closeAll(); $(id).hidden = false; }
 function closeAll() { document.querySelectorAll(".overlay").forEach((o) => (o.hidden = true)); }
