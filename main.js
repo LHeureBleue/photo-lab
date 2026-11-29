@@ -1,0 +1,266 @@
+/*
+ * 表紙：「今日」の写真を、印刷した写真のように3Dで1枚ずつ見せる
+ *   写真データは data/diary.js（新しい順）。← → で前後の写真へ。
+ */
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js";
+
+const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
+  a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
+const $ = (id) => document.getElementById(id);
+
+const W = ["日", "月", "火", "水", "木", "金", "土"];
+const fmt = (d) => {
+  const [y, m, dd] = d.split("-").map(Number);
+  return `${y}.${String(m).padStart(2, "0")}.${String(dd).padStart(2, "0")} (${W[new Date(y, m - 1, dd).getDay()]})`;
+};
+
+/* ============================================================
+ * 3D シーン
+ * ============================================================ */
+const stage = $("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+setupPhotoScene(renderer, scene);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 2.5;
+controls.maxDistance = 12;
+controls.rotateSpeed = 0.7;
+
+// 写真を載せる台。sway で常にゆっくり揺らす
+const pivot = new THREE.Group();
+scene.add(pivot);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  // 縦長（スマホ）では少し引き、写真を画面の上寄りに置いて情報欄と重ならないようにする
+  const portrait = w < h;
+  controls.target.set(0, portrait ? -0.45 : 0, 0);
+  camera.position.set(0, controls.target.y, portrait ? 10.5 : 7);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+renderer.domElement.addEventListener("dblclick", resize);   // ダブルクリックで元の向きに
+
+/* ============================================================
+ * 切り替え
+ * ============================================================ */
+let index = 0;
+let current = null;
+let leaving = null;
+let token = 0;
+
+async function show(i, dir = 1) {
+  if (!ITEMS.length) return;
+  index = (i + ITEMS.length) % ITEMS.length;
+  const item = ITEMS[index];
+  renderInfo(item);
+  history.replaceState(null, "", "#" + item.id);
+
+  const my = ++token;
+  $("loading").classList.remove("done");
+  let obj;
+  try {
+    obj = await createPhotoPrint({ ...item, dateLabel: fmt(item.date) }, renderer, 1.8);
+  } catch (e) {
+    console.error(e);
+    if (my === token) $("loading").textContent = "写真を読み込めませんでした";
+    return;
+  }
+  if (my !== token) return;          // 連打されたら古い結果は捨てる
+  $("loading").classList.add("done");
+
+  if (leaving) pivot.remove(leaving.obj);
+  if (current) leaving = { obj: current.obj, t: 0, dir };
+  current = { obj, t: 0, dir };
+  flex.x.s = flex.x.v = flex.y.s = flex.y.v = 0;   // たわみは新しい写真でゼロから
+  obj.scale.setScalar(0.0001);
+  pivot.add(obj);
+}
+
+function renderInfo(item) {
+  const info = document.querySelector(".item-info");
+  info.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+    { duration: 400, easing: "ease-out" });
+  $("itemName").textContent = item.title || fmt(item.date);
+  $("metaDate").textContent = fmt(item.date);
+  $("metaNo").textContent = `${index + 1} / ${ITEMS.length}`;
+  $("itemTitle").href = `diary.html?d=${item.id}`;
+}
+
+/* ============================================================
+ * アニメーション
+ * ============================================================ */
+const clock = new THREE.Clock();
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+
+/*
+ * 回したときのたわみ（慣性）
+ * カメラが写真のまわりを回る速さを測り、その速さに応じて紙の端を少し遅らせる。
+ * ばねでつないでいるので、手を離すと少しだけ揺れ戻ってから元の形に落ち着く。
+ */
+const FLEX = {
+  amount: 0.014,  // 回す速さ → たわみ量の係数。大きいほどよく曲がる（0 でたわまない）
+  max: 0.08,      // たわみの上限
+  stiffness: 140, // ばねの硬さ。大きいほど早く戻る
+  damping: 11,    // 揺れの収まりやすさ。小さいほど揺れ戻りが続く
+};
+const flex = {
+  x: { s: 0, v: 0 }, y: { s: 0, v: 0 },
+  prev: null,
+};
+const sph = new THREE.Spherical();
+function updateFlex(dt) {
+  if (!current || dt <= 0) return;
+  sph.setFromVector3(camera.position.clone().sub(controls.target));
+  let wx = 0, wy = 0;
+  if (flex.prev) {
+    let dTheta = sph.theta - flex.prev.theta;
+    if (dTheta > Math.PI) dTheta -= Math.PI * 2;
+    if (dTheta < -Math.PI) dTheta += Math.PI * 2;
+    const dPhi = sph.phi - flex.prev.phi;
+    // ダブルクリックで向きを戻したときなどの大きな飛びは無視する
+    if (Math.abs(dTheta) < 0.5 && Math.abs(dPhi) < 0.5) { wx = dTheta / dt; wy = dPhi / dt; }
+  }
+  flex.prev = { theta: sph.theta, phi: sph.phi };
+
+  const clamp = (n) => Math.max(-FLEX.max, Math.min(FLEX.max, n));
+  // 端は回る向きと逆に遅れる：左右は -θ の速さ、上下は +φ の速さ
+  for (const [axis, target] of [[flex.x, clamp(-FLEX.amount * wx)], [flex.y, clamp(FLEX.amount * wy)]]) {
+    const acc = FLEX.stiffness * (target - axis.s) - FLEX.damping * axis.v;
+    axis.v += acc * dt;
+    axis.s = clamp(axis.s + axis.v * dt);
+  }
+  const fx = Math.abs(flex.x.s) < 1e-4 ? 0 : flex.x.s;
+  const fy = Math.abs(flex.y.s) < 1e-4 ? 0 : flex.y.s;
+  current.obj.userData.flex?.(fx, fy);
+}
+
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // ふわっと揺れる
+  pivot.rotation.y = Math.sin(t * 0.45) * 0.3;
+  pivot.rotation.x = Math.sin(t * 0.3) * 0.08 - 0.05;
+  pivot.position.y = Math.sin(t * 0.8) * 0.03;
+
+  if (current) {
+    current.t = Math.min(1, current.t + dt * 2.2);
+    const k = easeOut(current.t);
+    current.obj.scale.setScalar((0.85 + 0.15 * k) * Math.max(k, 0.0001));
+    current.obj.position.x = (1 - k) * 1.5 * current.dir;
+    current.obj.rotation.z = (1 - k) * 0.15 * current.dir;
+  }
+  if (leaving) {
+    leaving.t = Math.min(1, leaving.t + dt * 3);
+    const k = easeOut(leaving.t);
+    leaving.obj.scale.setScalar(1 - k + 0.0001);
+    leaving.obj.position.x = -k * 1.5 * leaving.dir;
+    if (leaving.t >= 1) { pivot.remove(leaving.obj); leaving = null; }
+  }
+
+  controls.update();
+  updateFlex(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+/* ============================================================
+ * UI
+ * ============================================================ */
+$("prevBtn").addEventListener("click", () => show(index - 1, -1));
+$("nextBtn").addEventListener("click", () => show(index + 1, 1));
+window.addEventListener("keydown", (e) => {
+  if (document.querySelector(".overlay:not([hidden])")) {
+    if (e.key === "Escape") closeAll();
+    return;
+  }
+  if (e.key === "ArrowLeft") show(index - 1, -1);
+  if (e.key === "ArrowRight") show(index + 1, 1);
+});
+
+function open(id) { closeAll(); $(id).hidden = false; }
+function closeAll() { document.querySelectorAll(".overlay").forEach((o) => (o.hidden = true)); }
+
+document.querySelectorAll("[data-open]").forEach((a) =>
+  a.addEventListener("click", (e) => { e.preventDefault(); open(a.dataset.open); }));
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeAll));
+document.querySelectorAll(".overlay").forEach((o) =>
+  o.addEventListener("click", (e) => { if (e.target === o) closeAll(); }));
+
+// 右下のナビ：site.config.js で public: true のページだけ並べる
+for (const p of (window.SITE?.pages || []).filter((p) => p.public)) {
+  const li = document.createElement("li");
+  const a = document.createElement("a");
+  a.href = p.href;
+  a.textContent = p.title;
+  li.appendChild(a);
+  $("siteNav").appendChild(li);
+}
+
+// 全写真一覧：日付ごとにまとめ、日付は見出しとして1回だけ出す
+function buildGrid() {
+  $("countAll").textContent = ITEMS.length;
+  const box = $("gridList");
+  box.innerHTML = "";
+  let list = null, lastDate = null;
+  ITEMS.forEach((item, i) => {
+    if (item.date !== lastDate) {
+      lastDate = item.date;
+      const sec = document.createElement("section");
+      sec.className = "grid-day";
+      const h = document.createElement("h3");
+      h.textContent = fmt(item.date);
+      list = document.createElement("ul");
+      list.className = "grid";
+      sec.append(h, list);
+      box.appendChild(sec);
+    }
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("aria-label", item.title || fmt(item.date));
+    const img = document.createElement("img");
+    img.alt = ""; img.loading = "lazy"; img.src = item.image;
+    btn.appendChild(img);
+    if (item.title) {                                  // 見出しがある写真だけ名前を添える
+      const name = document.createElement("span");
+      name.className = "g-name";
+      name.textContent = item.title;
+      btn.appendChild(name);
+    }
+    btn.addEventListener("click", () => { closeAll(); show(i, i >= index ? 1 : -1); });
+    if (item.w && item.h) li.style.setProperty("--ar", (item.w / item.h).toFixed(4));   // 写真の縦横比
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
+
+/* ============================================================
+ * 起動（裏面の印字に使うフォントを待ってから）
+ * ============================================================ */
+await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
+buildGrid();
+if (!ITEMS.length) $("loading").textContent = "まだ写真がありません";
+const start = Math.max(0, ITEMS.findIndex((it) => "#" + it.id === location.hash));
+show(start);
+tick();
+
+// URL の #id が直接書き換えられたときも追従する
+window.addEventListener("hashchange", () => {
+  const i = ITEMS.findIndex((it) => "#" + it.id === location.hash);
+  if (i >= 0 && i !== index) show(i, i > index ? 1 : -1);
+});
