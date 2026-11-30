@@ -15,7 +15,7 @@ html { touch-action: manipulation; }
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: "DM Sans", "Noto Sans JP", system-ui, sans-serif;
+  font-family: "DM Sans", "Zen Kaku Gothic New", system-ui, sans-serif;
   letter-spacing: .025em;
   font-weight: 400;
   -webkit-font-smoothing: antialiased;

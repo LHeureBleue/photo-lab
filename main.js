@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301242";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301447";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -345,7 +345,7 @@ function buildGrid() {
 /* ============================================================
  * 起動（裏面の印字に使うフォントを待ってから）
  * ============================================================ */
-await document.fonts.load('20px "Noto Sans JP"').catch(() => {});
+await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
 buildGrid();
 if (!SEQ.length) $("loading").textContent = "まだ写真がありません";
 const start = Math.max(0, SEQ.findIndex((it) => "#" + it.id === location.hash));

@@ -70,7 +70,7 @@ function backTexture(label, aspect, rand) {
   g.save();
   g.translate(w / 2, h / 2); g.rotate(-0.35);
   g.fillStyle = "rgba(90,110,140,0.18)";
-  g.font = `500 ${Math.round(w * 0.028)}px "Noto Sans JP", sans-serif`;
+  g.font = `500 ${Math.round(w * 0.028)}px "Zen Kaku Gothic New", sans-serif`;
   g.textAlign = "center";
   const step = w * 0.09;
   for (let y = -h; y < h; y += step)
