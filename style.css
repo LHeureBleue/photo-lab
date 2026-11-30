@@ -419,7 +419,7 @@ body[data-jukebox] :is(.tagline, .main-nav) { transition: opacity .4s ease; }
 body.juke-open :is(.tagline, .main-nav) { opacity: .15; }
 
 /* 指で操作する端末：ジュークボックスを開け閉めする丸いボタン（jukebox.js が #stage に入れる）
- * 縦向きのスマホでは写真の枠の左下、それ以外は画面の左の真ん中 */
+ * 画面の左の真ん中（横向きのスマホ・タブレット） */
 .juke-btn {
   position: absolute;
   left: var(--gutter);
@@ -440,11 +440,7 @@ body.juke-open :is(.tagline, .main-nav) { opacity: .15; }
 .juke-btn .juke-ico-close { display: none; }
 .juke-btn.is-open .juke-ico-wheel { display: none; }
 .juke-btn.is-open .juke-ico-close { display: inline; }
+/* 縦向きのスマホ：円盤はいつも写真の枠の下に出ているので、開け閉めのボタンは出さない */
 @media (max-width: 720px) {
-  .juke-btn { top: auto; bottom: 10px; transform: none; }
-}
-/* 縦向きのスマホ：円盤が写真の情報と ← → に重なるので、開いているあいだは薄くして触れないようにする */
-@media (max-width: 720px) {
-  body.juke-touch .item-panel { transition: opacity .4s ease; }
-  body.juke-touch.juke-open .item-panel { opacity: .08; pointer-events: none; }
+  .juke-btn { display: none; }
 }

@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301745";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301800";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -123,12 +123,19 @@ let current = null;
 let leaving = null;
 let token = 0;
 
-async function show(i, dir = 1) {
+// swapIn：ジュークボックスで入れ替えたとき。それまでの表紙の写真は円盤へ降りていくので、
+// ここではすぐに外し、新しい写真はその場で大きくなって現れる
+async function show(i, dir = 1, swapIn = false) {
   if (!SEQ.length) return;
   index = (i + SEQ.length) % SEQ.length;
   const item = SEQ[index];
   renderInfo(item);
   history.replaceState(null, "", "#" + item.id);
+  if (swapIn) {
+    if (leaving) pivot.remove(leaving.obj);
+    if (current) pivot.remove(current.obj);
+    leaving = current = null;
+  }
 
   const my = ++token;
   $("loading").classList.remove("done");
@@ -379,7 +386,7 @@ if (INTRO_ON && SEQ.length) {
  * マウスでは左の縁にカーソルを持っていくと開き、指で操作する端末では丸いボタンで開く（くわしくは jukebox.js）。
  */
 if (document.body.hasAttribute("data-jukebox") && SEQ.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202611301745");
+  const { setupJukebox } = await import("./jukebox.js?v=202611301800");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: SEQ,
@@ -387,9 +394,9 @@ if (document.body.hasAttribute("data-jukebox") && SEQ.length > 1) {
     getCurrent: () => SEQ[index],                // 表紙に出ている写真（円盤には入れない）
     loadPrint: (item) => createPhotoPrint(
       { ...item, image: item.thumb || item.image, dateLabel: fmt(item.date) }, renderer, 1.8),
-    onPick: (item) => {
+    onPick: (item, swapIn) => {
       const k = SEQ.indexOf(item);
-      if (k >= 0 && k !== index) show(k, k > index ? 1 : -1);
+      if (k >= 0 && k !== index) show(k, swapIn ? 0 : k > index ? 1 : -1, swapIn);
     },
   });
 }
@@ -402,7 +409,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202611301745");
+  const { runIntro } = await import("./intro.js?v=202611301800");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,
