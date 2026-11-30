@@ -48,6 +48,7 @@ export const JUKEBOX = {
   idleScale: 0.7,    // 縦向きのスマホ：触れていないときの写真の大きさ（触れると 1 に広がる）
   idleDepth: 0.9,    // 縦向きのスマホ：触れていないとき、円盤を奥へ下げる距離
   idleFlat: 0.3,     // 縦向きのスマホ：触れていないときの円盤のつぶれ具合（縦の半径 ÷ 横の半径。1 で正円）
+  coverDelay: 0.12,  // 縦向きのスマホ：なぞっている途中、いちばん上に来た写真がこの秒数とどまったら表紙にする
   infoLift: 48,      // 縦向きのスマホ：円盤が広がっているあいだ、写真の情報を上へずらす量（px。style.css と同じ値に）
   idleAfter: 2.5,    // 縦向きのスマホ：指を離してから、元の小さな円盤に戻るまで（秒）
   coverScale: 0.72,  // 開いたときの表紙の写真の大きさ（PC）
@@ -277,6 +278,8 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
 
   let g = null;            // なぞっているところ
   let lastTouch = -1e9;    // 最後に円盤に触れた時刻（触れてしばらくは円盤を大きく出しておく）
+  let frontIdx = -1, frontSince = 0;   // いまいちばん上にある写真と、そこに来た時刻
+  let pickedByWheel = null;            // 円盤を回して表紙にした写真
   const frontSlot = () => slots[((Math.round(target) % n) + n) % n];
   addEventListener("touchstart", (e) => {
     if (!touch || !portrait.matches || e.touches.length !== 1) return;
@@ -417,7 +420,8 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       if (now) load(now);
       if (bottom) {
         // 縦向きのスマホ（← → で替えたとき）：その写真をいちばん上まで回す。円盤になければ、いちばん上の写真と差し替える
-        if (now && frontSlot().item !== now) {
+        // （円盤を回して替えたときは、もういちばん上にあるので何もしない）
+        if (now && now !== pickedByWheel && frontSlot().item !== now) {
           let best = null, bd = Infinity;
           for (let i = 0; i < n; i++) {
             if (slots[i].item !== now) continue;
@@ -468,10 +472,18 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     }
     angle += (target - angle) * Math.min(1, dt * (drag || g ? 14 : JUKEBOX.turn));
 
-    // 縦向きのスマホ：回し終えて止まったら、いちばん上の写真を表紙にする
-    if (bottom && !g && Math.abs(target - angle) < 0.04) {
-      const f = frontSlot();
-      if (f.item !== cover) onPick(f.item, true);
+    // 縦向きのスマホ：いちばん上に来た写真を、すぐに表紙にする。
+    // なぞっている途中でも、その写真がいちばん上に少し（JUKEBOX.coverDelay 秒）とどまったら替える
+    let topIdx = -1;
+    if (bottom) {
+      topIdx = ((Math.round(angle) % n) + n) % n;
+      if (topIdx !== frontIdx) { frontIdx = topIdx; frontSince = performance.now(); }
+      const f = slots[topIdx];
+      const wait = (g ? JUKEBOX.coverDelay : JUKEBOX.coverDelay / 3) * 1000;
+      if (f.item !== cover && performance.now() - frontSince > wait) {
+        pickedByWheel = f.item;
+        onPick(f.item, true);
+      }
     }
 
     // 写真が浮き上がっているあいだ、ほかの写真は少し小さく下がる
@@ -482,7 +494,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       const a = wrap((i - angle) * step);          // 0 = いちばん手前
       s.lift += ((s === selected ? 1 : 0) - s.lift) * Math.min(1, dt * JUKEBOX.pickSpeed);
       // 縦向きのスマホ：いちばん上で表紙になっている写真は、円盤からは消しておく（表紙に出ているので）
-      const onCover = bottom && s.item === cover && i === ((Math.round(target) % n) + n) % n && Math.abs(target - angle) < 0.3;
+      const onCover = bottom && s.item === cover && i === topIdx;
       s.hide = (s.hide || 0) + ((onCover ? 1 : 0) - (s.hide || 0)) * Math.min(1, dt * 6);
       // 前半で立ったまま手前へ浮き上がり、後半でくるりと起きる（戻るときは逆の順番）
       const up = smooth(0, 0.5, s.lift);
