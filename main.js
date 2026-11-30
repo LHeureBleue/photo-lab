@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611302200";
+import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202611302214";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -122,6 +122,9 @@ let index = 0;
 let current = null;
 let leaving = null;
 let token = 0;
+const FULL_DELAY = 450;   // ジュークボックスで替えたとき、大きな画像を読むまで待つ時間（ms）
+// 表紙から外したプリントは、画面から外すだけでなくメモリからも捨てる
+const drop = (p) => { if (p) { pivot.remove(p.obj); disposePrint(p.obj); } };
 
 // swapIn：ジュークボックスで入れ替えたとき。それまでの表紙の写真はここですぐに外し、
 // 新しい写真はその場で大きくなって現れる。すぐ出せるよう、先に軽いサムネイルで出して
@@ -133,8 +136,7 @@ async function show(i, dir = 1, swapIn = false) {
   renderInfo(item);
   history.replaceState(null, "", "#" + item.id);
   if (swapIn) {
-    if (leaving) pivot.remove(leaving.obj);
-    if (current) pivot.remove(current.obj);
+    drop(leaving); drop(current);
     leaving = current = null;
   }
 
@@ -149,24 +151,29 @@ async function show(i, dir = 1, swapIn = false) {
     if (my === token) $("loading").textContent = "写真を読み込めませんでした";
     return;
   }
-  if (my !== token) return;          // 連打されたら古い結果は捨てる
+  if (my !== token) { disposePrint(obj); return; }   // 連打されたら古い結果は捨てる
   $("loading").classList.add("done");
 
-  if (leaving) pivot.remove(leaving.obj);
+  drop(leaving);
   if (current) leaving = { obj: current.obj, t: 0, dir };
   current = { obj, t: swapIn ? 0.35 : 0, dir };    // ジュークボックスからは、大きくなる途中から始めて早く見せる
   flex.x.s = flex.x.v = flex.y.s = flex.y.v = 0;   // たわみは新しい写真でゼロから
   obj.scale.setScalar(0.0001);
   pivot.add(obj);
 
-  // サムネイルで出したときは、元の写真が読めたら同じ位置・向きのまま差し替える
+  // サムネイルで出したときは、元の写真が読めたら同じ位置・向きのまま差し替える。
+  // 円盤を回しているあいだは表紙が次々に替わるので、少しとどまってから大きな画像を読む
   if (swapIn && item.thumb && item.thumb !== item.image) {
+    await new Promise((r) => setTimeout(r, FULL_DELAY));
+    if (my !== token) return;
     const full = await createPhotoPrint({ ...item, dateLabel: fmt(item.date) }, renderer, 1.8).catch(() => null);
-    if (!full || my !== token || !current || current.obj !== obj) return;
+    if (!full) return;
+    if (my !== token || !current || current.obj !== obj) { disposePrint(full); return; }
     full.position.copy(obj.position);
     full.rotation.copy(obj.rotation);
     full.scale.copy(obj.scale);
     pivot.remove(obj);
+    disposePrint(obj);
     pivot.add(full);
     current.obj = full;
   }
@@ -276,7 +283,7 @@ function tick() {
     const k = easeOut(leaving.t);
     leaving.obj.scale.setScalar(1 - k + 0.0001);
     leaving.obj.position.x = -k * 1.5 * leaving.dir;
-    if (leaving.t >= 1) { pivot.remove(leaving.obj); leaving = null; }
+    if (leaving.t >= 1) { drop(leaving); leaving = null; }
   }
 
   controls.update();
@@ -404,14 +411,15 @@ if (INTRO_ON && SEQ.length) {
 const JUKE_PICKED = (window.JUKEBOX_LIST || []).map((id) => byId.get(id)).filter(Boolean);
 const JUKE = JUKE_PICKED.length ? JUKE_PICKED : SEQ;
 if (document.body.hasAttribute("data-jukebox") && JUKE.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202611302200");
+  const { setupJukebox } = await import("./jukebox.js?v=202611302214");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: JUKE,
     getViewDist: () => viewDist,
     getCurrent: () => SEQ[index],                // 表紙に出ている写真（円盤には入れない）
     loadPrint: (item) => createPhotoPrint(
-      { ...item, image: item.thumb || item.image, dateLabel: fmt(item.date) }, renderer, 1.8),
+      { ...item, image: item.thumb || item.image, dateLabel: fmt(item.date) }, renderer, 1.8, { lite: true }),
+    disposePrint,
     onPick: (item, swapIn) => {
       let k = SEQ.indexOf(item);
       if (k < 0) { SEQ.splice(index + 1, 0, item); k = index + 1; }   // 表紙の並びにない写真は、今の写真の次に入れる
@@ -428,7 +436,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202611302200");
+  const { runIntro } = await import("./intro.js?v=202611302214");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,

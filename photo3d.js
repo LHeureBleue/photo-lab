@@ -57,13 +57,13 @@ function frontTexture(img, renderer) {
 }
 
 /* 裏面：少し黄みがかった印画紙に、斜めに薄く文字を印字 */
-function backTexture(label, aspect, rand) {
-  const w = 1024, h = Math.round(1024 / aspect);
+function backTexture(label, aspect, rand, w = 1024) {
+  const h = Math.round(w / aspect);
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
   g.fillStyle = "#f6f3ec"; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4000; i++) {                 // 紙の繊維っぽいざらつき
+  for (let i = 0; i < 4000 * (w / 1024) ** 2; i++) {   // 紙の繊維っぽいざらつき
     g.fillStyle = `rgba(120,110,90,${rand() * 0.05})`;
     g.fillRect(rand() * w, rand() * h, 1.5, 1.5);
   }
@@ -195,9 +195,10 @@ function bendGeometry(geo, W, H, rand, type) {
 
 /**
  * 写真1枚ぶんのプリントを作る。長辺が size になる。
+ * lite：小さく並べる用（ジュークボックス）。裏面の画像と形の細かさを落として、メモリを軽くする
  * @param {{id:string, image:string, dateLabel?:string}} item
  */
-export async function createPhotoPrint(item, renderer, size = 2) {
+export async function createPhotoPrint(item, renderer, size = 2, { lite = false } = {}) {
   const rand = CURL.mode === "random" ? Math.random : rng(item.id);
   const type = CURL_TYPES.includes(item.curl) ? item.curl : pickType(rand);
   const photo = await loadImage(item.image);
@@ -206,7 +207,8 @@ export async function createPhotoPrint(item, renderer, size = 2) {
   const W = aspect >= 1 ? size : size * aspect;
   const H = aspect >= 1 ? size / aspect : size;
   const T = size * 0.006;                                   // 紙の厚み
-  const geo = new THREE.BoxGeometry(W, H, T, 96, Math.max(8, Math.round(96 * H / W)), 1);
+  const seg = lite ? 24 : 96;
+  const geo = new THREE.BoxGeometry(W, H, T, seg, Math.max(lite ? 4 : 8, Math.round(seg * H / W)), 1);
   // 反らせる前の位置（-1〜1）を覚えておく：回したときのたわみ（flex）に使う
   const pos = geo.attributes.position;
   const fu = new Float32Array(pos.count), fv = new Float32Array(pos.count);
@@ -224,7 +226,7 @@ export async function createPhotoPrint(item, renderer, size = 2) {
   const front = new THREE.MeshPhysicalMaterial({
     map: tex, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.2, envMapIntensity: 0.22,
   });
-  const backTex = backTexture(`${BACK_PRINT}  ${item.dateLabel || ""}`.trim(), aspect, rand);
+  const backTex = backTexture(`${BACK_PRINT}  ${item.dateLabel || ""}`.trim(), aspect, rand, lite ? 256 : 1024);
   // 紙の白さが沈まないよう、裏面は少しだけ自ら明るくする
   const back = new THREE.MeshStandardMaterial({
     map: backTex, roughness: 0.95, emissive: 0xffffff, emissiveMap: backTex, emissiveIntensity: 0.22,
@@ -247,4 +249,16 @@ export async function createPhotoPrint(item, renderer, size = 2) {
     geo.computeVertexNormals();
   };
   return mesh;
+}
+
+/* プリントを捨てる：形・材質・画像を GPU のメモリから外す（外さないと、写真を替えるたびにたまっていく） */
+export function disposePrint(obj) {
+  if (!obj) return;
+  obj.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) {
+      for (const k of ["map", "emissiveMap"]) if (m[k]) m[k].dispose();
+      m.dispose();
+    }
+  });
 }

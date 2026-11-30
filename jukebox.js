@@ -31,7 +31,7 @@ import * as THREE from "three";
 export const JUKEBOX = {
   count: 64,         // 円盤に並ぶ写真の枚数（少ないときは同じ写真をくり返して埋める。
                      //   多いときは、円盤の奥の見えないところを通るたびに次の写真と差し替えながら回す）
-  preload: 16,       // 写真が多いとき：見えている範囲の前後、この枚数ぶん先に読み込んでおく
+  preload: 10,       // 写真が多いとき：円盤に入っている範囲の前後、この枚数ぶん先に読み込んでおく（それより離れた写真はメモリから捨てる）
   size: 0.7,         // 閉じているときの写真の大きさ（表紙の写真は 1.8）
   openSize: 1.5,    // 開いたときの写真の大きさ
   rise: 0.85,        // 選ばれた写真が手前へ浮き上がる高さ（写真の幅に対して）
@@ -62,7 +62,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const TAU = Math.PI * 2;
 const wrap = (a) => ((a % TAU) + TAU * 1.5) % TAU - Math.PI;   // -π〜π にまとめる
 
-export async function setupJukebox({ scene, camera, stage, controls, pivot, items, loadPrint, getViewDist, getCurrent, onPick }) {
+export async function setupJukebox({ scene, camera, stage, controls, pivot, items, loadPrint, disposePrint = () => {}, getViewDist, getCurrent, onPick }) {
   const touch = matchMedia("(hover: none)").matches;          // 指で操作する端末か
   const portrait = matchMedia("(max-width: 720px)");          // 縦向きのスマホ（円盤を下から出す）
 
@@ -154,6 +154,17 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       preAt = c;
       const r = n / 2 + JUKEBOX.preload;
       for (let v = c - r; v <= c + r; v++) load(L[mod(v, m)]);
+      // 遠く離れた写真は、メモリから捨てる（また近づいたら読み直す）。
+      // 捨てるのは、どの場所にも入っておらず、先読みの範囲からも外れた写真だけ
+      const keep = new Set();
+      for (let v = c - r; v <= c + r; v++) keep.add(L[mod(v, m)].id);
+      for (const sl of slots) keep.add(sl.item.id);
+      if (cover) keep.add(cover.id);
+      for (const [id, pr] of cache) {
+        if (keep.has(id)) continue;
+        cache.delete(id);
+        pr.then((obj) => { if (obj) { taken.delete(obj); disposePrint(obj); } });
+      }
     }
   }
 
