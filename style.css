@@ -392,3 +392,28 @@ ul { list-style: none; }
   .main-nav { margin-top: 8px; padding-top: 6px; }
   .main-nav a { min-height: 24px; }
 }
+
+/* ============================================================
+ * イントロ（<body data-intro> のページだけ）
+ * 写真が着地するまで文字を隠し、着地したら上から順にフェードインする
+ * ============================================================ */
+body.intro:not(.intro-done) :is(.site-header, .tagline-en, .item-panel, .main-nav, .sub-nav, .site-footer, .menu-btn) {
+  opacity: 0;
+  filter: blur(6px);
+  pointer-events: none;
+}
+body.intro :is(.site-header, .tagline-en, .item-panel, .main-nav, .sub-nav, .site-footer, .menu-btn) {
+  transition: opacity 1.4s ease, filter 1.4s ease;
+}
+/* 出てくる順番：ロゴ → 右上の英字 → 写真の情報 → メニュー → フッター */
+body.intro .tagline-en { transition-delay: .15s; }
+body.intro .item-panel { transition-delay: .35s; }
+body.intro :is(.main-nav, .sub-nav, .menu-btn) { transition-delay: .6s; }
+body.intro .site-footer { transition-delay: .8s; }
+
+/* ============================================================
+ * ジュークボックス（<body data-jukebox> のページだけ）
+ * 左の円盤が開いている間は、左側の小さな文字とメニューを薄くして写真を見やすくする
+ * ============================================================ */
+body[data-jukebox] :is(.tagline, .main-nav) { transition: opacity .4s ease; }
+body.juke-open :is(.tagline, .main-nav) { opacity: .15; }

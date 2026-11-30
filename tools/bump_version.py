@@ -17,7 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # 版番号を付ける対象：自分のサイトの .css / .js（外部の CDN は対象外）
 PATTERN = re.compile(r'((?:href|src)="(?!https?:)[^"]+\.(?:css|js))(?:\?v=[\w-]+)?(")')
-IMPORT = re.compile(r'(from "\./photo3d\.js)(?:\?v=[\w-]+)?(")')
+# main.js の中で読み込んでいる photo3d.js / intro.js にも付ける
+IMPORT = re.compile(r'((?:from |import\()"\./(?:photo3d|intro|jukebox)\.js)(?:\?v=[\w-]+)?(")')
 
 
 def main() -> None:
@@ -29,7 +30,7 @@ def main() -> None:
         if n != s:
             f.write_text(n, encoding="utf-8")
             changed.append(f.name)
-    # main.js が読み込む photo3d.js にも同じ版番号を付ける
+    # main.js が読み込む photo3d.js・intro.js・jukebox.js にも同じ版番号を付ける
     main = ROOT / "main.js"
     s = main.read_text(encoding="utf-8")
     n = IMPORT.sub(rf"\1?v={v}\2", s)

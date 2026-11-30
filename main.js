@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301450";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301726";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -177,6 +177,18 @@ const clock = new THREE.Clock();
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
 /*
+ * イントロ（写真が舞って中央に着地し、文字がフェードインする）
+ * <body data-intro> のページでだけ動く。いまは intro.html（テストページ）だけ。
+ * 「動きを減らす」設定の端末では出さない。
+ */
+const INTRO_ON = document.body.hasAttribute("data-intro") &&
+  !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let introUpdate = null;          // イントロ中、毎フレーム呼ぶ処理
+let jukeUpdate = null;           // ジュークボックス（jukebox.html）を毎フレーム動かす処理
+let sway = INTRO_ON ? 0 : 1;     // 揺れの強さ 0〜1
+let swayOn = !INTRO_ON;
+
+/*
  * 回したときのたわみ（慣性）
  * カメラが写真のまわりを回る速さを測り、その速さに応じて紙の端を少し遅らせる。
  * ばねでつないでいるので、手を離すと少しだけ揺れ戻ってから元の形に落ち着く。
@@ -222,10 +234,14 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  // ふわっと揺れる
-  pivot.rotation.y = Math.sin(t * 0.45) * 0.3;
-  pivot.rotation.x = Math.sin(t * 0.3) * 0.08 - 0.05;
-  pivot.position.y = Math.sin(t * 0.8) * 0.03;
+  // ふわっと揺れる（イントロ中は止めておき、着地後に少しずつ揺れ始める）
+  if (swayOn) sway = Math.min(1, sway + dt * 0.6);
+  const sw = sway * sway * (3 - 2 * sway);
+  pivot.rotation.y = sw * Math.sin(t * 0.45) * 0.3;
+  pivot.rotation.x = sw * (Math.sin(t * 0.3) * 0.08 - 0.05);
+  pivot.position.y = sw * Math.sin(t * 0.8) * 0.03;
+  introUpdate?.(dt);
+  jukeUpdate?.(dt);
 
   if (current) {
     current.t = Math.min(1, current.t + dt * 2.2);
@@ -349,8 +365,70 @@ await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
 buildGrid();
 if (!SEQ.length) $("loading").textContent = "まだ写真がありません";
 const start = Math.max(0, SEQ.findIndex((it) => "#" + it.id === location.hash));
-show(start);
-tick();
+if (INTRO_ON && SEQ.length) {
+  await playIntro(start);
+} else {
+  document.body.classList.add("intro-done");
+  show(start);
+  tick();
+}
+
+/*
+ * ジュークボックス（左で写真が回る）
+ * <body data-jukebox> のページでだけ動く。いまは jukebox.html（テストページ）だけ。
+ * カーソルを左の縁に持っていく操作が前提なので、スマホ（幅 720px 以下）では出さない。
+ */
+if (document.body.hasAttribute("data-jukebox") && !mobile.matches && SEQ.length > 1) {
+  const { setupJukebox } = await import("./jukebox.js?v=202611301726");
+  jukeUpdate = await setupJukebox({
+    scene, camera, renderer, stage, controls, pivot,
+    items: SEQ,
+    getViewDist: () => viewDist,
+    getCurrent: () => SEQ[index],                // 表紙に出ている写真（円盤には入れない）
+    loadPrint: (item) => createPhotoPrint(
+      { ...item, image: item.thumb || item.image, dateLabel: fmt(item.date) }, renderer, 1.8),
+    onPick: (item) => {
+      const k = SEQ.indexOf(item);
+      if (k >= 0 && k !== index) show(k, k > index ? 1 : -1);
+    },
+  });
+}
+
+async function playIntro(i) {
+  document.body.classList.add("intro");
+  controls.enabled = false;
+  tick();
+  fitView();                                    // カメラの縦横比を先に合わせる（通り道の計算に使う）
+  const heroItem = SEQ[i];
+  // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
+  const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
+  const { runIntro } = await import("./intro.js?v=202611301726");
+  try {
+    const hero = await runIntro({
+      scene, camera, viewDist,
+      heroItem,
+      extraItems: pool,
+      loadPrint: (item, thumb) => createPhotoPrint(
+        { ...item, image: thumb ? (item.thumb || item.image) : item.image, dateLabel: fmt(item.date) }, renderer, 1.8),
+      setUpdate: (f) => { introUpdate = f; if (f) $("loading").classList.add("done"); },
+    });
+    // 着地した写真を、いつもの表示（揺れる台）へ引き継ぐ
+    scene.remove(hero);
+    pivot.add(hero);
+    index = i;
+    current = { obj: hero, t: 1, dir: 0 };
+    ++token;
+    renderInfo(heroItem);
+    history.replaceState(null, "", "#" + heroItem.id);
+  } catch (e) {
+    console.error("イントロを再生できませんでした", e);
+    show(i);
+  }
+  $("loading").classList.add("done");
+  controls.enabled = true;
+  swayOn = true;
+  document.body.classList.add("intro-done");
+}
 
 // URL の #id が直接書き換えられたときも追従する
 window.addEventListener("hashchange", () => {

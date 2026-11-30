@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>宇田写真研究室 – 写真のデジタルアーカイブ（イントロのテスト）</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&family=Zen+Kaku+Gothic+New:wght@300;400;500&family=Zen+Kurenaido&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=202611301726">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body data-intro>
+  <!-- 3D ビューア（背面いっぱい） -->
+  <div id="stage" aria-label="写真の3D表示（ドラッグで回転）"></div>
+  <div id="loading">読み込み中…</div>
+
+  <header class="site-header">
+    <a href="./" class="logo">
+      <span class="logo-en">UDA PHOTOGRAPHIC LABORATORY</span>
+      <span class="logo-ja">宇田写真研究室</span>
+    </a>
+    <p class="tagline">日々の写真<br>デジタルアーカイブ</p>
+  </header>
+
+  <p class="tagline-en">Daily Photo<br>3D Print<br>Archive</p>
+
+  <!-- 写真情報 + 前後送り -->
+  <section class="item-panel" aria-live="polite">
+    <div class="item-info">
+      <a class="item-title" id="itemTitle" href="diary.html">
+        <span id="itemName">—</span><span class="chev" aria-hidden="true">›</span>
+      </a>
+      <dl class="item-meta">
+        <div><dt>date</dt><dd id="metaDate">—</dd></div>
+        <!-- 撮影情報（ある項目だけ出す） -->
+        <div id="rowCamera" hidden><dt>camera</dt><dd id="metaCamera"></dd></div>
+        <div id="rowLens" hidden><dt>lens</dt><dd id="metaLens"></dd></div>
+        <div id="rowExp" hidden><dt>exposure</dt><dd id="metaExp"></dd></div>
+      </dl>
+    </div>
+    <div class="arrows">
+      <button class="arrow" id="prevBtn" type="button" aria-label="前の写真">←</button>
+      <button class="arrow" id="nextBtn" type="button" aria-label="次の写真">→</button>
+    </div>
+  </section>
+
+  <!-- スマホだけ：丸い3本線ボタンで下のナビを開閉（PC では出さない） -->
+  <button class="menu-btn" id="menuBtn" type="button" aria-controls="navs" aria-expanded="false" aria-label="メニューを開く">
+    <span class="menu-ico" aria-hidden="true"><i></i><i></i><i></i></span>
+  </button>
+
+  <!-- PC では2つのナビを画面の左下・右下に、スマホではメニューボタンの下のパネルに入れる -->
+  <div class="navs" id="navs">
+    <!-- <li hidden> の項目は非表示中。表示するときは hidden を消す -->
+    <nav class="main-nav">
+      <ul>
+        <li><a href="#" data-open="about">3D表示について <span class="ico">↗</span></a></li>
+        <li><a href="#" data-open="grid">全写真<span id="countAll">0</span>点を2Dでみる <span class="ico">⧉</span></a></li>
+        <li hidden><a href="#" class="muted" data-open="news">最新の展覧会 <span class="ico">›</span></a></li>
+        <li hidden><a href="#" class="muted" data-open="news">過去の展覧会 <span class="ico">↗</span></a></li>
+        <li hidden><a href="#" data-open="about">おまけの部屋 <span class="ico">↗</span></a></li>
+        <li><a href="#" data-open="about">グッズ <span class="ico">⧉</span></a></li>
+      </ul>
+    </nav>
+
+    <nav class="sub-nav">
+      <!-- site.config.js の公開ページがここに並びます -->
+      <ul id="siteNav">
+        <li hidden><a href="#" data-open="about">サポーター一覧</a></li>
+      </ul>
+    </nav>
+  </div>
+
+  <footer class="site-footer">© 2026 UDA PHOTOGRAPHIC LABORATORY</footer>
+
+  <!-- 2D 一覧 -->
+  <div class="overlay" id="grid" hidden>
+    <div class="overlay-inner">
+      <div class="overlay-head">
+        <h2>全写真一覧</h2>
+        <button class="close" type="button" data-close aria-label="閉じる">×</button>
+      </div>
+      <div id="gridList"></div>
+    </div>
+  </div>
+
+  <!-- 汎用テキストページ -->
+  <div class="overlay" id="about" hidden>
+    <div class="overlay-inner narrow">
+      <div class="overlay-head">
+        <h2>3D表示について</h2>
+        <button class="close" type="button" data-close aria-label="閉じる">×</button>
+      </div>
+      <p class="detail-text">表紙では、「今日」に載せた写真を、印刷した1枚のプリントとして3Dで表示しています。ドラッグで回すと、紙の反りや厚み、裏面の印字まで見ることができます。<br><br>← → で前後の写真へ、写真名をクリックするとその日の記事を開きます。ダブルクリックで元の向きに戻ります。</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="news" hidden>
+    <div class="overlay-inner narrow">
+      <div class="overlay-head">
+        <h2>展覧会</h2>
+        <button class="close" type="button" data-close aria-label="閉じる">×</button>
+      </div>
+      <p class="detail-text">展覧会の情報をここに掲載します。</p>
+    </div>
+  </div>
+
+  <script src="pull-refresh.js?v=202611301726"></script>
+  <script src="site.config.js?v=202611301726"></script>
+  <script src="data/diary.js?v=202611301726"></script>
+  <script src="data/cover.js?v=202611301726"></script>
+  <script type="module" src="main.js?v=202611301726"></script>
+</body>
+</html>
