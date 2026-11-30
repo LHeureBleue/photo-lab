@@ -23,7 +23,7 @@
       padding: 8px 14px; border-radius: 999px;
       background: rgba(255,255,255,.96); color: #111;
       box-shadow: 0 2px 10px rgba(0,0,0,.12);
-      font: 500 12px/1 "Zen Kaku Gothic New", system-ui, sans-serif;
+      font: 500 12px/1 "Noto Sans JP", system-ui, sans-serif;
       transform: translate(-50%, -60px); opacity: 0;
       pointer-events: none;
     }

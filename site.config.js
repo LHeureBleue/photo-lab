@@ -22,4 +22,16 @@ window.SITE = {
     { slug: "about",      href: "about.html",      title: "About",      public: true  },
     { slug: "contact",    href: "contact.html",    title: "Contact",    public: true  },
   ],
+
+  /*
+   * Contact ページに並べる SNS のアイコン
+   * ------------------------------------------------------------
+   * url に自分のページのアドレスを入れると、アイコンがリンクになります。
+   * url が空のアイコンは表示されません（contact.html?preview で開くと薄く表示されます）。
+   * 使えるアイコン: instagram / x
+   */
+  social: [
+    { icon: "instagram", label: "Instagram", url: "" },   // 例: "https://www.instagram.com/アカウント名/"
+    { icon: "x",         label: "X",         url: "" },   // 例: "https://x.com/アカウント名"
+  ],
 };

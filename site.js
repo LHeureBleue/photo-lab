@@ -100,6 +100,35 @@
     main.append(box);
   }
 
+  /* ---------- Contact：SNS のアイコン ----------
+   * リンク先は site.config.js の social に書く。
+   * url が空のものは出さない（?preview を付けると薄く表示して位置を確認できる）
+   */
+  const ICONS = {
+    instagram:
+      '<rect x="3.5" y="3.5" width="41" height="41" rx="11.5"/>' +
+      '<circle cx="24" cy="24" r="9.5"/>' +
+      '<circle cx="35.6" cy="12.4" r="1.6" class="fill"/>',
+    x:
+      // X のロゴを線だけで描く（太い斜め線は輪郭、細い斜め線は1本線）
+      '<path d="M5 4.5h11.2l26.8 39H31.8z"/>' +
+      '<path d="M42.4 4.5 27.3 21.7M5.6 43.5l15.4-17.6"/>',
+  };
+  if (slug === "contact") {
+    const links = (SITE.social || []).filter((s) => ICONS[s.icon] && (s.url || preview));
+    if (links.length) {
+      const list = el("ul", { class: "p-social", "aria-label": "SNS" });
+      links.forEach((s) => {
+        const a = el("a", { class: "p-social-link", "aria-label": s.label || s.icon });
+        if (s.url) { a.href = s.url; a.target = "_blank"; a.rel = "noopener"; }
+        else { a.classList.add("is-empty"); a.title = "site.config.js で URL を設定してください"; }
+        a.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS[s.icon]}</svg>`;
+        const li = el("li"); li.append(a); list.append(li);
+      });
+      main.append(list);
+    }
+  }
+
   /* ---------- 非公開ページ ---------- */
   if (page && !page.public) {
     const robots = el("meta", { name: "robots", content: "noindex, nofollow" });
@@ -140,9 +169,14 @@
     fig.append(img);
     art.append(fig);
     if (entry.text) {
-      const p = el("p", { class: "d-text" });
-      entry.text.split("\n").forEach((line, k) => { if (k) p.append(el("br")); p.append(line); });
-      art.append(p);
+      // 空行で段落を分け、段落の中の改行はそのまま改行に（文章のページと同じ書き方）
+      const box = el("div", { class: "d-text" });
+      entry.text.trim().split(/\n\s*\n/).forEach((block) => {
+        const p = el("p");
+        block.split("\n").forEach((line, k) => { if (k) p.append(el("br")); p.append(line); });
+        box.append(p);
+      });
+      art.append(box);
     }
     return art;
   }
