@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611302026";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611302155";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -399,18 +399,23 @@ if (INTRO_ON && SEQ.length) {
  * <body data-jukebox> のページでだけ動く。いまは index.html（本番の表紙）と jukebox.html（テストページ）。
  * マウスでは左の縁にカーソルを持っていくと開き、指で操作する端末では丸いボタンで開く（くわしくは jukebox.js）。
  */
-if (document.body.hasAttribute("data-jukebox") && SEQ.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202611302026");
+// 円盤に並べる写真：data/jukebox.js で選んであればその写真をその順に（管理アプリの「ジュークボックス」で選ぶ）。
+// 何も選んでいなければ、表紙の写真を新しい順に（多すぎる分は jukebox.js が切る）
+const JUKE_PICKED = (window.JUKEBOX_LIST || []).map((id) => byId.get(id)).filter(Boolean);
+const JUKE = JUKE_PICKED.length ? JUKE_PICKED : SEQ;
+if (document.body.hasAttribute("data-jukebox") && JUKE.length > 1) {
+  const { setupJukebox } = await import("./jukebox.js?v=202611302155");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
-    items: SEQ,
+    items: JUKE,
     getViewDist: () => viewDist,
     getCurrent: () => SEQ[index],                // 表紙に出ている写真（円盤には入れない）
     loadPrint: (item) => createPhotoPrint(
       { ...item, image: item.thumb || item.image, dateLabel: fmt(item.date) }, renderer, 1.8),
     onPick: (item, swapIn) => {
-      const k = SEQ.indexOf(item);
-      if (k >= 0 && k !== index) show(k, swapIn ? 0 : k > index ? 1 : -1, swapIn);
+      let k = SEQ.indexOf(item);
+      if (k < 0) { SEQ.splice(index + 1, 0, item); k = index + 1; }   // 表紙の並びにない写真は、今の写真の次に入れる
+      if (k !== index) show(k, swapIn ? 0 : k > index ? 1 : -1, swapIn);
     },
   });
 }
@@ -423,7 +428,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202611302026");
+  const { runIntro } = await import("./intro.js?v=202611302155");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,
