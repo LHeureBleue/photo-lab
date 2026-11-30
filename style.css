@@ -444,3 +444,8 @@ body.juke-open :is(.tagline, .main-nav) { opacity: .15; }
 @media (max-width: 720px) {
   .juke-btn { display: none; }
 }
+/* 縦向きのスマホ：円盤に触れて大きく出ているあいだは ← → を隠す（円盤と重なるので） */
+@media (max-width: 720px) {
+  body.juke-touch .arrows { transition: opacity .3s ease; }
+  body.juke-active .arrows { opacity: 0; pointer-events: none; }
+}
