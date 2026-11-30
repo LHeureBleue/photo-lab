@@ -17,16 +17,13 @@
  * - 開いた円盤の上でカーソルを上下に動かすと、その高さの写真が浮き上がる。クリックで表紙に。
  * - カーソルが円盤の上にあるあいだは送りが止まる。スクロールで1枚ずつ送れる。
  *
- * 指のとき・縦向きのスマホ：円盤はいつも写真の情報の下に出ている
- * - 触れていないときは、情報と著作権表示のあいだに小さく平たい楕円で収まっている。
- * - 触れると丸く大きく広がり（情報は少し上へずれ、← → は隠れる）、左右になぞると回る。
- *   いちばん上に来た写真が、そのまま表紙になる。写真が替わるたびに「カチッ」と手応え。
- * - 写真をタップすると、その写真がいちばん上まで送られて表紙になる。
+ * 指のとき（スマホ・タブレット）：円盤はいつも出ている。縦向きは写真の情報の下、横向きは PC と同じ画面の左
+ * - 触れていないときは小さく平たい楕円で奥に控えている（縦向きは情報と著作権表示のあいだ、横向きは左の縁）。
+ * - 触れると丸く大きく広がり、なぞると回る（縦向きは左右、横向きは上下）。
+ *   いちばん手前（縦向きは上、横向きは右）に来た写真が、そのまま表紙になる。写真が替わるたびに「カチッ」と手応え。
+ *   縦向きでは広がっているあいだ情報が少し上へずれ、← → は隠れる。横向きでは表紙の写真が小さくなって右へずれる。
+ * - 写真をタップすると、その写真がいちばん手前まで送られて表紙になる。
  * - 自動では送らない（送るたびに表紙が替わってしまうので）。
- *
- * 指のとき・それ以外（横向きのスマホ・タブレット）：丸いボタンで開け閉めする。円盤は左から出る
- * - 開くと送りが止まり、いちばん手前の写真がひとりでに浮き上がる。上下になぞると回る。
- * - 浮き上がった写真をタップすると表紙に。立っている写真をタップすると、その写真が手前まで送られる。
  * 円盤は画面に貼り付けてあるので、表紙の写真を回しても動かない。
  */
 import * as THREE from "three";
@@ -134,11 +131,9 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
   let wait = JUKEBOX.dwell;// 次の1枚へ送るまでの時間
   let selected = null;     // 浮き上がっている（浮き上がる途中の）写真
   let restAt = null;       // マウス：クリックで入れ替えた位置（カーソルが少し動くまで、どの写真も選ばない）
-  let resting = false;     // 指：タップで入れ替えた直後（次に回すまで、どの写真も浮き上がらせない）
   let px0 = 0, py0 = 0;    // いまのカーソルの位置（画面の座標）
   let wheelAcc = 0;        // スクロールのたまり
   let onWheel = false;     // カーソルが円盤の上にあるか
-  let drag = null;         // 指でなぞっているところ（ボタンで開くとき）
   let active = 0;          // 縦向きのスマホ：円盤が大きく出ている度合い 0〜1
   const footer = document.querySelector(".site-footer");
   const mouse = new THREE.Vector2(-9, -9);
@@ -199,43 +194,9 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       if (selected) { downOn = selected; downX = e.clientX; downY = e.clientY; controls.enabled = false; }
       return;
     }
-    // 指（指で操作する端末ではマウスも同じ扱い）：開いている円盤の上なら、表紙を回す操作に渡さず円盤を回す
-    if (open < 0.5 || portrait.matches) return;
-    setPointer(e);
-    const p = polarAt();
-    if (!p || !p.on) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    stage.setPointerCapture?.(e.pointerId);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: target, moved: false };
+    // 指（指で操作する端末ではマウスも同じ扱い）：円盤を触る場所なら、表紙の写真を回す操作には渡さない
+    if (touch && inTouchZone(e.clientX, e.clientY, e.target)) e.stopImmediatePropagation();
   }, true);
-
-  stage.addEventListener("pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    // 縦向きのスマホは左右、それ以外は上下になぞって回す
-    const d = portrait.matches ? e.clientX - drag.x : e.clientY - drag.y;
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
-    if (drag.moved) { target = drag.from + d / JUKEBOX.swipe; resting = false; }
-  }, true);
-
-  const endDrag = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (!drag.moved) {
-      // タップ：浮き上がった写真なら表紙に、立っている写真ならその写真を手前へ
-      setPointer(e);
-      if (selected && selected.lift > 0.6 && ray.intersectObject(selected.obj, false).length) {
-        resting = true;
-        pick(selected);
-      } else {
-        const p = polarAt();
-        if (p && p.on) { bringToFront(slotAtAngle(p.a)); resting = false; }
-      }
-    }
-    target = Math.round(target);
-    drag = null;
-  };
-  stage.addEventListener("pointerup", endDrag, true);
-  stage.addEventListener("pointercancel", endDrag, true);
 
   addEventListener("pointerup", (e) => {
     if (e.pointerType !== "mouse" || touch) return;
@@ -276,24 +237,29 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     else tapper.click();
   }
 
+  // 円盤を触る場所：縦向きのスマホは写真の枠の下から著作権表示の上まで、横向きは画面の左 4 割
+  function inTouchZone(x, y, el) {
+    if (el && el.closest && el.closest("a, button, .overlay, .navs")) return false;
+    if (document.querySelector(".overlay:not([hidden])") || document.body.classList.contains("menu-open")) return false;
+    if (!portrait.matches) return x < innerWidth * 0.4;
+    const sr = stage.getBoundingClientRect();
+    const fr = footer ? footer.getBoundingClientRect().top : innerHeight;
+    return y >= sr.bottom - 10 && y <= fr;
+  }
+
   let g = null;            // なぞっているところ
   let lastTouch = -1e9;    // 最後に円盤に触れた時刻（触れてしばらくは円盤を大きく出しておく）
   let frontIdx = -1, frontSince = 0;   // いまいちばん上にある写真と、そこに来た時刻
   let pickedByWheel = null;            // 円盤を回して表紙にした写真
   const frontSlot = () => slots[((Math.round(target) % n) + n) % n];
   addEventListener("touchstart", (e) => {
-    if (!touch || !portrait.matches || e.touches.length !== 1) return;
-    if (e.target.closest("a, button, .overlay, .navs")) return;
-    if (document.querySelector(".overlay:not([hidden])") || document.body.classList.contains("menu-open")) return;
+    if (!touch || e.touches.length !== 1) return;
     const t = e.touches[0];
+    if (!inTouchZone(t.clientX, t.clientY, e.target)) return;
     setPointer(t);
-    // 写真の枠の下から著作権表示の上までなら、どこから触れても円盤の操作にする
-    const sr = stage.getBoundingClientRect();
-    const fr = footer ? footer.getBoundingClientRect().top : innerHeight;
-    if (t.clientY < sr.bottom - 10 || t.clientY > fr) return;
     e.stopPropagation();                   // 引っ張って更新には渡さない
-    document.body.classList.add("juke-touched");   // 一度触れたら、見出しの下の小さな文字を消す
-    g = { x: t.clientX, from: target, moved: false, tick: Math.round(target) };
+    document.body.classList.add("juke-touched");   // 一度触れたら、見出しの下の小さな文字を消す（縦向きのスマホ）
+    g = { x: t.clientX, y: t.clientY, from: target, moved: false, tick: Math.round(target) };
     lastTouch = performance.now();
   }, { capture: true, passive: true });
   addEventListener("touchmove", (e) => {
@@ -301,11 +267,12 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     e.preventDefault();                    // ページはスクロールさせない
     e.stopPropagation();
     const t = e.touches[0];
-    const dx = t.clientX - g.x;
-    if (Math.abs(dx) > 8) g.moved = true;
+    // 縦向きのスマホは左右に、横向きは上下になぞって回す
+    const d = portrait.matches ? t.clientX - g.x : t.clientY - g.y;
+    if (Math.abs(d) > 8) g.moved = true;
     if (g.moved) {
-      // 左右になぞって回す。いちばん上の写真が替わるたびに手応え
-      target = g.from + dx / JUKEBOX.swipe;
+      // いちばん手前の写真が替わるたびに手応え
+      target = g.from + d / JUKEBOX.swipe;
       const k = Math.round(target);
       if (k !== g.tick) { g.tick = k; haptic(); }
     }
@@ -326,28 +293,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
   addEventListener("touchend", endTouch, { capture: true });
   addEventListener("touchcancel", endTouch, { capture: true });
 
-  /* ---------- 指：開け閉めの丸いボタン ---------- */
-  if (touch) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "juke-btn";
-    btn.setAttribute("aria-label", "ジュークボックスを開く");
-    btn.setAttribute("aria-expanded", "false");
-    // 放射状に立った写真の絵（開いているときは × にする）
-    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">
-      <g class="juke-ico-wheel"><path d="M4 20 4 11M4 20 9.5 13M4 20 12 17.5M4 20 13 20.5M4 20 6.5 11.4"/></g>
-      <g class="juke-ico-close"><path d="M6 6 18 18M18 6 6 18"/></g></svg>`;
-    btn.addEventListener("pointerdown", (e) => e.stopPropagation());
-    btn.addEventListener("click", () => {
-      wantOpen = !wantOpen;
-      resting = false;
-      btn.classList.toggle("is-open", wantOpen);
-      btn.setAttribute("aria-expanded", String(wantOpen));
-      btn.setAttribute("aria-label", wantOpen ? "ジュークボックスを閉じる" : "ジュークボックスを開く");
-    });
-    stage.appendChild(btn);                // 縦向きのスマホでは出さない（style.css）
-    document.body.classList.add("juke-touch");
-  }
+  if (touch) document.body.classList.add("juke-touch");
 
   const camLocal = new THREE.Vector3();
   const tmpM = new THREE.Matrix4();
@@ -357,14 +303,15 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     const halfH = viewDist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const halfW = halfH * camera.aspect;
     const bottom = touch && portrait.matches;       // 縦向きのスマホ：円盤はいつも写真の枠の下
+    const side = touch && !bottom;                  // 横向きのスマホ・タブレット：円盤はいつも画面の左
 
-    open += ((wantOpen || bottom ? 1 : 0) - open) * Math.min(1, dt * JUKEBOX.ease);
-    // 縦向きのスマホ：触れているあいだ（と離してしばらく）は円盤を大きく、それ以外は小さく奥へ
-    const wantActive = bottom && (g || performance.now() - lastTouch < JUKEBOX.idleAfter * 1000) ? 1 : 0;
+    open += ((wantOpen || touch ? 1 : 0) - open) * Math.min(1, dt * JUKEBOX.ease);
+    // 指のとき：触れているあいだ（と離してしばらく）は円盤を大きく、それ以外は小さく奥へ
+    const wantActive = touch && (g || performance.now() - lastTouch < JUKEBOX.idleAfter * 1000) ? 1 : 0;
     active += (wantActive - active) * Math.min(1, dt * JUKEBOX.ease);
     const act = active * active * (3 - 2 * active);
-    const depth = bottom ? JUKEBOX.idleDepth * (1 - act) : 0;
-    ky = bottom ? JUKEBOX.idleFlat + (1 - JUKEBOX.idleFlat) * act : 1;
+    const depth = touch ? JUKEBOX.idleDepth * (1 - act) : 0;
+    ky = touch ? JUKEBOX.idleFlat + (1 - JUKEBOX.idleFlat) * act : 1;
     const o = open * open * (3 - 2 * open);
 
     /* ----- 円盤の置き場所 -----
@@ -395,16 +342,24 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       const actF = -halfH - (info - JUKEBOX.infoLift + 6) * pxToWorld - openW * 0.5;
       photoW = idleW + (openW - idleW) * act;
       frontF = idleF + (actF - idleF) * act;
+    } else if (side) {
+      // 横向き：触れていないときは左の縁に小さく平たく、触れると PC で開いたときと同じ大きさに
+      const far = (viewDist + depth) / viewDist;
+      const idleW = openW * JUKEBOX.idleScale;
+      const idleF = (-edge + JUKEBOX.margin * edge) * far + idleW * 0.5;
+      const actF = -edge + JUKEBOX.margin * edge + openW * 0.5;
+      photoW = idleW + (openW - idleW) * act;
+      frontF = idleF + (actF - idleF) * act;
     } else {
-      // マウスのときは閉じていても端が少しのぞく。指のときは閉じると隠れる
-      const closedF = touch ? -edge - photoW * 0.7 : -edge + photoW * (JUKEBOX.peek - 0.5);
+      // マウスのときは閉じていても端が少しのぞく
+      const closedF = -edge + photoW * (JUKEBOX.peek - 0.5);
       const openF = -edge + JUKEBOX.margin * edge + photoW * 0.5;
       frontF = closedF + (openF - closedF) * o;
     }
     const c = frontF - R * ky;                              // 円盤の中心
     wheel.position.set(bottom ? 0 : c, bottom ? c : 0, -viewDist - depth);
     wheel.rotation.set(0, 0, turnZ);
-    wheel.visible = o > 0.001 || !touch;
+    wheel.visible = true;
     wheel.updateMatrix();
     wheel.updateMatrixWorld();
     camLocal.set(0, 0, 0).applyMatrix4(tmpM.copy(wheel.matrix).invert());   // 円盤から見たカメラの位置
@@ -418,8 +373,8 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       const old = cover;
       cover = now;
       if (now) load(now);
-      if (bottom) {
-        // 縦向きのスマホ（← → で替えたとき）：その写真をいちばん上まで回す。円盤になければ、いちばん上の写真と差し替える
+      if (touch) {
+        // 指のとき（← → で替えたとき）：その写真をいちばん上まで回す。円盤になければ、いちばん上の写真と差し替える
         // （円盤を回して替えたときは、もういちばん上にあるので何もしない）
         if (now && now !== pickedByWheel && frontSlot().item !== now) {
           let best = null, bd = Infinity;
@@ -439,9 +394,9 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     /* ----- どの写真を浮き上がらせるか ----- */
     let want = null;
     onWheel = false;
-    if (bottom) {
-      // 縦向きのスマホ：浮き上がらせない（いちばん上の写真がそのまま表紙になる）
-    } else if (!touch) {
+    if (touch) {
+      // 指のとき：浮き上がらせない（いちばん手前の写真がそのまま表紙になる）
+    } else {
       // マウス：カーソルの高さにある写真
       if (o > 0.6) {
         const p = polarAt();
@@ -455,27 +410,24 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       // クリックで入れ替えた直後は、カーソルが 40px 動くまでどの写真も選ばない（すぐ隣の写真が飛び出さないように）
       if (restAt && Math.hypot(px0 - restAt[0], py0 - restAt[1]) > 40) restAt = null;
       if (restAt) want = null;
-    } else if (o > 0.6 && !drag && !resting && Math.abs(target - angle) < 0.08) {
-      // 指（ボタンで開くとき）：止まったときにいちばん手前にある写真
-      want = slots[((Math.round(target) % n) + n) % n];
     }
     selected = want;
     if (!touch) document.body.style.cursor = selected ? "pointer" : "";
 
     // 送り：1枚ずつ。マウスはカーソルが円盤の上にあるあいだ、ボタンで開くときは開いているあいだ、
     // 縦向きのスマホはなぞっているあいだ止めておく
-    // （縦向きのスマホは自動では送らない。送るたびに表紙が替わってしまうので）
-    const hold = bottom ? true : touch ? o > 0.05 : onWheel;
+    // （指のときは自動では送らない。送るたびに表紙が替わってしまうので）
+    const hold = touch || onWheel;
     if (!hold) {
       wait -= dt;
       if (wait <= 0) { target += 1; wait = JUKEBOX.dwell; }
     }
-    angle += (target - angle) * Math.min(1, dt * (drag || g ? 14 : JUKEBOX.turn));
+    angle += (target - angle) * Math.min(1, dt * (g ? 14 : JUKEBOX.turn));
 
     // 縦向きのスマホ：いちばん上に来た写真を、すぐに表紙にする。
     // なぞっている途中でも、その写真がいちばん上に少し（JUKEBOX.coverDelay 秒）とどまったら替える
     let topIdx = -1;
-    if (bottom) {
+    if (touch) {
       topIdx = ((Math.round(angle) % n) + n) % n;
       if (topIdx !== frontIdx) { frontIdx = topIdx; frontSince = performance.now(); }
       const f = slots[topIdx];
@@ -494,7 +446,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       const a = wrap((i - angle) * step);          // 0 = いちばん手前
       s.lift += ((s === selected ? 1 : 0) - s.lift) * Math.min(1, dt * JUKEBOX.pickSpeed);
       // 縦向きのスマホ：いちばん上で表紙になっている写真は、円盤からは消しておく（表紙に出ているので）
-      const onCover = bottom && s.item === cover && i === topIdx;
+      const onCover = touch && s.item === cover && i === topIdx;
       s.hide = (s.hide || 0) + ((onCover ? 1 : 0) - (s.hide || 0)) * Math.min(1, dt * 6);
       // 前半で立ったまま手前へ浮き上がり、後半でくるりと起きる（戻るときは逆の順番）
       const up = smooth(0, 0.5, s.lift);
@@ -525,13 +477,16 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       document.body.classList.remove("juke-open");
       document.body.classList.toggle("juke-active", act > 0.5);   // 大きく出ているあいだは ← → を隠す
     } else {
+      // PC（開いている度合い o）と横向き（広がっている度合い act）
+      const k = side ? act : o;
       const coverHalf = 0.9 * JUKEBOX.coverScale;
       const openF = -edge + JUKEBOX.margin * edge + openW * 0.5;
       const wheelRight = openF + openW * (1 + JUKEBOX.pull);
       const shift = Math.max(JUKEBOX.coverShift * halfW, wheelRight + JUKEBOX.coverGap + coverHalf);
-      pivot.scale.setScalar(1 - (1 - JUKEBOX.coverScale) * o);
-      pivot.position.x = shift * o;
-      document.body.classList.toggle("juke-open", o > 0.5);
+      pivot.scale.setScalar(1 - (1 - JUKEBOX.coverScale) * k);
+      pivot.position.x = shift * k;
+      document.body.classList.toggle("juke-open", k > 0.5);
+      document.body.classList.remove("juke-active");
     }
   };
 }

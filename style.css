@@ -418,37 +418,6 @@ body.intro .site-footer { transition-delay: .8s; }
 body[data-jukebox] :is(.tagline, .main-nav) { transition: opacity .4s ease; }
 body.juke-open :is(.tagline, .main-nav) { opacity: .15; }
 
-/* 指で操作する端末：ジュークボックスを開け閉めする丸いボタン（jukebox.js が #stage に入れる）
- * 画面の左の真ん中（横向きのスマホ・タブレット） */
-.juke-btn {
-  position: absolute;
-  left: var(--gutter);
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--bg);
-  color: inherit;
-  -webkit-tap-highlight-color: transparent;
-}
-.juke-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
-.juke-btn .juke-ico-close { display: none; }
-.juke-btn.is-open .juke-ico-wheel { display: none; }
-.juke-btn.is-open .juke-ico-close { display: inline; }
-/* 縦向きのスマホ：円盤はいつも写真の枠の下に出ているので、開け閉めのボタンは出さない */
-@media (max-width: 720px) {
-  .juke-btn { display: none; }
-}
-/* 縦向きのスマホ：円盤に触れて大きく出ているあいだは ← → を隠す（円盤と重なるので） */
-@media (max-width: 720px) {
-  body.juke-touch .arrows { transition: opacity .3s ease; }
-  body.juke-active .arrows { opacity: 0; pointer-events: none; }
-}
 /* 縦向きのスマホ：
  * - 著作権表示は白い帯にして、後ろの円盤の写真が重ならないようにする（上の縁はぼかす）
  * - 見出しを小さく。円盤に一度触れたら、見出しの下の「日々の写真／デジタルアーカイブ」を消す */
