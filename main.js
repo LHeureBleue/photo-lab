@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611300201";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301205";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
