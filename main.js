@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301730";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301745";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -376,10 +376,10 @@ if (INTRO_ON && SEQ.length) {
 /*
  * ジュークボックス（左で写真が回る）
  * <body data-jukebox> のページでだけ動く。いまは index.html（本番の表紙）と jukebox.html（テストページ）。
- * カーソルを左の縁に持っていく操作が前提なので、スマホ（幅 720px 以下）では出さない。
+ * マウスでは左の縁にカーソルを持っていくと開き、指で操作する端末では丸いボタンで開く（くわしくは jukebox.js）。
  */
-if (document.body.hasAttribute("data-jukebox") && !mobile.matches && SEQ.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202611301730");
+if (document.body.hasAttribute("data-jukebox") && SEQ.length > 1) {
+  const { setupJukebox } = await import("./jukebox.js?v=202611301745");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: SEQ,
@@ -402,7 +402,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202611301730");
+  const { runIntro } = await import("./intro.js?v=202611301745");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,
