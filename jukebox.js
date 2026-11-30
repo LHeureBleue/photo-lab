@@ -29,7 +29,9 @@
 import * as THREE from "three";
 
 export const JUKEBOX = {
-  count: 64,         // 円盤に並べる写真の枚数（写真が少ないときは同じ写真をくり返して埋める）
+  count: 64,         // 円盤に並ぶ写真の枚数（少ないときは同じ写真をくり返して埋める。
+                     //   多いときは、円盤の奥の見えないところを通るたびに次の写真と差し替えながら回す）
+  preload: 16,       // 写真が多いとき：見えている範囲の前後、この枚数ぶん先に読み込んでおく
   size: 0.7,         // 閉じているときの写真の大きさ（表紙の写真は 1.8）
   openSize: 1.5,    // 開いたときの写真の大きさ
   rise: 0.85,        // 選ばれた写真が手前へ浮き上がる高さ（写真の幅に対して）
@@ -86,16 +88,33 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
   // 指のときは表紙の写真も入れる（縦向きのスマホでは、円盤のいちばん上に来た写真がそのまま表紙になる）
   let cover = getCurrent();
   if (cover) load(cover);                  // 入れ替えですぐ円盤に戻せるよう、表紙の写真も先に読んでおく
-  let uniq = (touch ? items : items.filter((it) => it !== cover)).slice(0, JUKEBOX.count);
-  if (touch && cover && !uniq.includes(cover)) uniq = [cover, ...uniq.slice(0, JUKEBOX.count - 1)];
-  const ok = (await Promise.all(uniq.map(load))).map((obj, i) => obj && uniq[i]).filter(Boolean);
-  if (!ok.length) return () => {};
+  const n = JUKEBOX.count;
+  const step = TAU / n;
+  const mod = (a, b) => ((a % b) + b) % b;
+  // 円盤に並べる写真の一覧（L）。円盤の枚数より多いとき（many）は、円盤を「L の上の窓」として回す：
+  // 円盤の i 番目の場所には、L の v 番目（v は i と n の倍数だけ違い、いまの角度にいちばん近いもの）の写真が入る。
+  // v が切り替わるのは、その場所が円盤のいちばん奥（画面の外）を通るときなので、差し替えは見えない。
+  let L = touch ? items.slice() : items.filter((it) => it !== cover);
+  if (touch && cover && !L.includes(cover)) L.unshift(cover);
+  const many = L.length > n;
+  const vOf = (i, at) => i + n * Math.round((at - i) / n);   // 場所 i に、角度 at のとき入る L の番号
+  // 最初の角度：表紙の写真があれば、それをいちばん手前に
+  const start = Math.max(0, L.indexOf(cover));
+  let ok;
+  if (many) {
+    ok = L;
+    await Promise.all(Array.from({ length: n }, (_, i) => load(L[mod(vOf(i, start), L.length)])));
+  } else {
+    ok = (await Promise.all(L.map(load))).map((obj, i) => obj && L[i]).filter(Boolean);
+    if (!ok.length) return () => {};
+  }
 
   const slots = [];
   const meshes = [];
-  for (let k = 0; k < JUKEBOX.count; k++) {
-    const item = ok[k % ok.length];
-    const obj = await print(item);
+  for (let k = 0; k < n; k++) {
+    const item = many ? L[mod(vOf(k, start), L.length)] : ok[k % ok.length];
+    const obj = (await print(item)) || (await print(ok.find((it) => cache.has(it.id)) || item));
+    if (!obj) return () => {};
     const holder = new THREE.Group();      // 写真の位置と向きはすべて holder で動かす
     holder.rotation.order = "ZYX";         // 先に写真の長い辺を軸に起こし、そのあと円盤の向きに回す
     holder.add(obj);
@@ -104,29 +123,45 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     slots.push({ holder, obj, item, lift: 0 });
     meshes.push(obj);
   }
-  const n = slots.length;
-  const step = TAU / n;
   const panel = document.querySelector(".item-panel");
 
-  // 写真を入れ替える（表紙と入れ替わったとき）。入ってきた写真は、表を見せた状態から立って戻る
-  async function replace(slot, item) {
+  // 写真を入れ替える。表紙と入れ替わったとき（flip）は、入ってきた写真が表を見せた状態から立って戻る。
+  // 読み込みが終わるまでは前の写真のまま（slot.item は先に替えておき、二重に読み込まないようにする）
+  async function replace(slot, item, flip = true) {
+    slot.item = item;
     const obj = await print(item);
-    if (!obj) return;
+    if (!obj || slot.item !== item) return;
     slot.holder.remove(slot.obj);
     slot.holder.add(obj);
     const k = slots.indexOf(slot);
     obj.userData.slot = k;
     meshes[k] = obj;
     slot.obj = obj;
-    slot.item = item;
-    slot.lift = touch && portrait.matches ? 0 : 1;
+    if (flip) slot.lift = touch && portrait.matches ? 0 : 1;
+  }
+  // 写真が多いとき：円盤の各場所に、いまの角度で入るはずの写真を入れる（奥を通った場所だけ替わる）。
+  // あわせて、これから見えてくる写真を先に読み込んでおく
+  let preAt = NaN;
+  function syncSlots(at) {
+    if (!many) return;
+    const m = L.length;
+    for (let i = 0; i < n; i++) {
+      const item = L[mod(vOf(i, at), m)];
+      if (slots[i].item !== item) replace(slots[i], item, false);
+    }
+    const c = Math.round(at);
+    if (c !== preAt) {
+      preAt = c;
+      const r = n / 2 + JUKEBOX.preload;
+      for (let v = c - r; v <= c + r; v++) load(L[mod(v, m)]);
+    }
   }
 
   /* ---------- 状態 ---------- */
   let open = 0;            // 0 = 閉じている、1 = 開いている（なめらかに追いかける）
   let wantOpen = false;
   // いまの円盤の角度（1枚ぶん = 1。target を追いかける）。表紙の写真があれば、それをいちばん手前に
-  let target = Math.max(0, slots.findIndex((sl) => sl.item === cover));
+  let target = many ? start : Math.max(0, slots.findIndex((sl) => sl.item === cover));
   let angle = target;
   let wait = JUKEBOX.dwell;// 次の1枚へ送るまでの時間
   let selected = null;     // 浮き上がっている（浮き上がる途中の）写真
@@ -165,6 +200,13 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
   function bringToFront(slot) {
     let d = ((slots.indexOf(slot) - Math.round(target)) % n + n) % n;
     if (d > n / 2) d -= n;
+    target = Math.round(target) + d;
+  }
+  // 写真が多いとき：L の k 番目の写真を手前まで送る（近いほうの向きで）
+  function bringToFrontL(k) {
+    const m = L.length;
+    let d = mod(k - Math.round(target), m);
+    if (d > m / 2) d -= m;
     target = Math.round(target) + d;
   }
   function pick(slot, swapIn = false) {
@@ -375,7 +417,23 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       const old = cover;
       cover = now;
       if (now) load(now);
-      if (touch) {
+      if (many) {
+        if (touch) {
+          // 指のとき（← → で替えたとき）：その写真をいちばん上まで回す。一覧になければ、いちばん上の写真と差し替える
+          if (now && now !== pickedByWheel && frontSlot().item !== now) {
+            const k = L.indexOf(now);
+            if (k >= 0) bringToFrontL(k);
+            else { L[mod(Math.round(target), L.length)] = now; replace(frontSlot(), now); }
+          }
+        } else if (old) {
+          // マウス：選んだ写真のところに、それまでの表紙の写真が入る
+          const k = L.indexOf(now);
+          if (k >= 0) {
+            L[k] = old;
+            for (const s of slots) if (s.item === now) replace(s, old);
+          }
+        }
+      } else if (touch) {
         // 指のとき（← → で替えたとき）：その写真をいちばん上まで回す。円盤になければ、いちばん上の写真と差し替える
         // （円盤を回して替えたときは、もういちばん上にあるので何もしない）
         if (now && now !== pickedByWheel && frontSlot().item !== now) {
@@ -425,6 +483,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       if (wait <= 0) { target += 1; wait = JUKEBOX.dwell; }
     }
     angle += (target - angle) * Math.min(1, dt * (g ? 14 : JUKEBOX.turn));
+    syncSlots(angle);
 
     // 縦向きのスマホ：いちばん上に来た写真を、すぐに表紙にする。
     // なぞっている途中でも、その写真がいちばん上に少し（JUKEBOX.coverDelay 秒）とどまったら替える

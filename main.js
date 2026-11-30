@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611302155";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611302200";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -400,11 +400,11 @@ if (INTRO_ON && SEQ.length) {
  * マウスでは左の縁にカーソルを持っていくと開き、指で操作する端末では丸いボタンで開く（くわしくは jukebox.js）。
  */
 // 円盤に並べる写真：data/jukebox.js で選んであればその写真をその順に（管理アプリの「ジュークボックス」で選ぶ）。
-// 何も選んでいなければ、表紙の写真を新しい順に（多すぎる分は jukebox.js が切る）
+// 何も選んでいなければ、表紙の写真をすべて新しい順に（64枚より多いぶんは、円盤を回しながら奥で差し替える）
 const JUKE_PICKED = (window.JUKEBOX_LIST || []).map((id) => byId.get(id)).filter(Boolean);
 const JUKE = JUKE_PICKED.length ? JUKE_PICKED : SEQ;
 if (document.body.hasAttribute("data-jukebox") && JUKE.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202611302155");
+  const { setupJukebox } = await import("./jukebox.js?v=202611302200");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: JUKE,
@@ -428,7 +428,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202611302155");
+  const { runIntro } = await import("./intro.js?v=202611302200");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,
