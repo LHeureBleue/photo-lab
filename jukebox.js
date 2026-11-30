@@ -18,10 +18,10 @@
  * - カーソルが円盤の上にあるあいだは送りが止まる。スクロールで1枚ずつ送れる。
  *
  * 指のとき（スマホ・タブレット）：円盤はいつも出ている。縦向きは写真の情報の下、横向きは PC と同じ画面の左
- * - 触れていないときは小さく平たい楕円で奥に控えている（縦向きは情報と著作権表示のあいだ、横向きは左の縁）。
- * - 触れると丸く大きく広がり、なぞると回る（縦向きは左右、横向きは上下）。
+ * - 触れていないときは小さく奥に控えている（縦向きは情報と著作権表示のあいだに平たい楕円で、横向きは左の縁に）。
+ * - 触れると大きく広がり、なぞると回る（縦向きは左右、横向きは上下）。
  *   いちばん手前（縦向きは上、横向きは右）に来た写真が、そのまま表紙になる。写真が替わるたびに「カチッ」と手応え。
- *   縦向きでは広がっているあいだ情報が少し上へずれ、← → は隠れる。横向きでは表紙の写真が小さくなって右へずれる。
+ *   縦向きでは広がっているあいだ情報が少し上へずれ、← → は隠れる。横向きでは表紙の写真は中央のまま。
  * - 写真をタップすると、その写真がいちばん手前まで送られて表紙になる。
  * - 自動では送らない（送るたびに表紙が替わってしまうので）。
  * 円盤は画面に貼り付けてあるので、表紙の写真を回しても動かない。
@@ -311,7 +311,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     active += (wantActive - active) * Math.min(1, dt * JUKEBOX.ease);
     const act = active * active * (3 - 2 * active);
     const depth = touch ? JUKEBOX.idleDepth * (1 - act) : 0;
-    ky = touch ? JUKEBOX.idleFlat + (1 - JUKEBOX.idleFlat) * act : 1;
+    ky = bottom ? JUKEBOX.idleFlat + (1 - JUKEBOX.idleFlat) * act : 1;   // 楕円にするのは縦向きのスマホだけ
     const o = open * open * (3 - 2 * open);
 
     /* ----- 円盤の置き場所 -----
@@ -344,11 +344,13 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       frontF = idleF + (actF - idleF) * act;
     } else if (side) {
       // 横向き：触れていないときは左の縁に小さく平たく、触れると PC で開いたときと同じ大きさに
+      // 横長で高さが低いので、写真の大きさは画面の高さに合わせる（幅に合わせると円盤に対して長すぎる）
       const far = (viewDist + depth) / viewDist;
-      const idleW = openW * JUKEBOX.idleScale;
+      const sideW = Math.min(JUKEBOX.openSize, halfH * 0.5);
+      const idleW = sideW * JUKEBOX.idleScale;
       const idleF = (-edge + JUKEBOX.margin * edge) * far + idleW * 0.5;
-      const actF = -edge + JUKEBOX.margin * edge + openW * 0.5;
-      photoW = idleW + (openW - idleW) * act;
+      const actF = -edge + JUKEBOX.margin * edge + sideW * 0.5;
+      photoW = idleW + (sideW - idleW) * act;
       frontF = idleF + (actF - idleF) * act;
     } else {
       // マウスのときは閉じていても端が少しのぞく
@@ -476,9 +478,14 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       pivot.position.x = 0;
       document.body.classList.remove("juke-open");
       document.body.classList.toggle("juke-active", act > 0.5);   // 大きく出ているあいだは ← → を隠す
+    } else if (side) {
+      // 横向き：表紙の写真は中央のまま（円盤は左の端に収まる大きさにしてある）
+      pivot.scale.setScalar(1);
+      pivot.position.x = 0;
+      document.body.classList.remove("juke-open", "juke-active");
     } else {
-      // PC（開いている度合い o）と横向き（広がっている度合い act）
-      const k = side ? act : o;
+      // PC：開いたら少し小さくして右へずらす
+      const k = o;
       const coverHalf = 0.9 * JUKEBOX.coverScale;
       const openF = -edge + JUKEBOX.margin * edge + openW * 0.5;
       const wheelRight = openF + openW * (1 + JUKEBOX.pull);
@@ -486,7 +493,6 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       pivot.scale.setScalar(1 - (1 - JUKEBOX.coverScale) * k);
       pivot.position.x = shift * k;
       document.body.classList.toggle("juke-open", k > 0.5);
-      document.body.classList.remove("juke-active");
     }
   };
 }
