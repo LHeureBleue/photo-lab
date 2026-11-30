@@ -467,3 +467,9 @@ body.juke-open :is(.tagline, .main-nav) { opacity: .15; }
   body.juke-touch .tagline { transition: opacity .5s ease; }
   body.juke-touched .tagline { opacity: 0; }
 }
+/* 縦向きのスマホ：円盤が広がっているあいだは、写真の情報を少し上へずらして円盤と重ならないようにする
+ * （ずらす量は jukebox.js の infoLift と同じ値に） */
+@media (max-width: 720px) {
+  body.juke-touch .item-panel { transition: transform .4s ease; }
+  body.juke-active .item-panel { transform: translateY(-48px); }
+}

@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301819";
+import { setupPhotoScene, createPhotoPrint } from "./photo3d.js?v=202611301832";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -386,7 +386,7 @@ if (INTRO_ON && SEQ.length) {
  * マウスでは左の縁にカーソルを持っていくと開き、指で操作する端末では丸いボタンで開く（くわしくは jukebox.js）。
  */
 if (document.body.hasAttribute("data-jukebox") && SEQ.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202611301819");
+  const { setupJukebox } = await import("./jukebox.js?v=202611301832");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: SEQ,
@@ -409,7 +409,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202611301819");
+  const { runIntro } = await import("./intro.js?v=202611301832");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,
