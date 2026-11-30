@@ -258,10 +258,11 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
    * ボタンやリンクの上から始めたときは、いつもどおりそちらの操作にする。 */
   /* 触覚フィードバック（写真が1枚ぶん替わるたびに「カチッ」）
    * Android などは振動の命令で。iPhone の Safari には振動の命令がないので、
-   * 見えないスイッチ（<input type="checkbox" switch>）を押したときの手応えを借りる（iOS 18 から） */
+   * 見えないスイッチ（<input type="checkbox" switch>）を押したときの手応えを借りる（iOS 18 から）。
+   * スイッチは画面の外に置くと手応えが出ないことがあるので、左下の隅に透明で置いておく */
   const tapper = document.createElement("label");
   tapper.setAttribute("aria-hidden", "true");
-  tapper.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+  tapper.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;overflow:hidden;opacity:.01;pointer-events:none;z-index:-1";
   tapper.innerHTML = '<input type="checkbox" switch tabindex="-1">';
   document.body.appendChild(tapper);
   function haptic() {
@@ -286,6 +287,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     const fr = footer ? footer.getBoundingClientRect().top : innerHeight;
     if (t.clientY < sr.bottom - 10 || t.clientY > fr) return;
     e.stopPropagation();                   // 引っ張って更新には渡さない
+    document.body.classList.add("juke-touched");   // 一度触れたら、見出しの下の小さな文字を消す
     g = { x: t.clientX, y: t.clientY, from: target, axis: null, tick: Math.round(target), pulled: false };
     lastTouch = performance.now();
     pullPx = 0;
@@ -460,14 +462,6 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     const pxToWorld = (2 * halfH) / Math.max(1, stage.clientHeight);
     const follow = Math.max(0, pullPx - JUKEBOX.pullPx) * pxToWorld;
 
-    // 縦向きのスマホ：写真が下の著作権表示にかからないよう、その上の線（円盤の面での高さ）より下は消す
-    let floor = -Infinity;
-    if (bottom && footer) {
-      const sr = stage.getBoundingClientRect(), fr = footer.getBoundingClientRect();
-      // 画面の上下（px）→ 円盤の面での高さ。奥へ下げているぶん、遠近で広がる
-      floor = (sr.top + sr.height / 2 - fr.top + 6) * pxToWorld * (viewDist + depth) / viewDist;
-    }
-
     // 写真が浮き上がっているあいだ、ほかの写真は少し小さく下がる
     let focus = 0;
     for (const s of slots) focus = Math.max(focus, s.lift);
@@ -491,12 +485,9 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       let side = Math.atan2(vz, -Math.sin(a) * vx + Math.cos(a) * vy);
       if (side > Math.PI / 2) side -= Math.PI;
       s.holder.position.set(px, py, pz);
-      // 写真の内側の端の高さ（縦向きのスマホでは円盤の角度 0 が上向き）。線に近づくと小さくなって消える
-      const fade = bottom ? smooth(floor, floor + photoW * 0.4, c + Math.cos(a) * (r - photoW * 0.5)) : 1;
-      s.holder.visible = fade > 0.01;
       // 起きた写真はまっすぐ（画面に対して水平に）なる
       s.holder.rotation.set(side * (1 - face), 0, a * (1 - face) - turnZ * face);
-      s.holder.scale.setScalar((photoW / 1.8) * (1 - JUKEBOX.recede * back) * fade);
+      s.holder.scale.setScalar((photoW / 1.8) * (1 - JUKEBOX.recede * back));
     }
 
     // 表紙の写真：開いたら少し小さくして、円盤の写真に重ならないところまで右へずらす

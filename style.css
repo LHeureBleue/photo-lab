@@ -449,3 +449,21 @@ body.juke-open :is(.tagline, .main-nav) { opacity: .15; }
   body.juke-touch .arrows { transition: opacity .3s ease; }
   body.juke-active .arrows { opacity: 0; pointer-events: none; }
 }
+/* 縦向きのスマホ：
+ * - 著作権表示は白い帯にして、後ろの円盤の写真が重ならないようにする（上の縁はぼかす）
+ * - 見出しを小さく。円盤に一度触れたら、見出しの下の「日々の写真／デジタルアーカイブ」を消す */
+@media (max-width: 720px) {
+  body.juke-touch .site-footer { background: var(--bg); }
+  body.juke-touch .site-footer::before {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 100%;
+    height: 28px;
+    background: linear-gradient(to bottom, transparent, var(--bg));
+    pointer-events: none;
+  }
+  body[data-jukebox] .logo-en { font-size: 11px; }
+  body[data-jukebox] .logo-ja { font-size: min(26px, 6.4vw); }
+  body.juke-touch .tagline { transition: opacity .5s ease; }
+  body.juke-touched .tagline { opacity: 0; }
+}
