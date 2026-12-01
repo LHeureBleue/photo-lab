@@ -15,7 +15,7 @@
  *   - メロディは、それぞれの半分の中で「問い（左の小節）」と「答え（右の小節）」。答えは同じリズム
  * キー・テンポ・コード進行は写真全体（A）から決める。
  */
-import { analyze, sampleImage, makePattern, fillLengths } from "./beat-engine.js?v=202612011334";
+import { analyze, sampleImage, makePattern, fillLengths } from "./beat-engine.js?v=202612011346";
 
 export const NUJABES = {
   bpmMin: 84, bpmMax: 92,

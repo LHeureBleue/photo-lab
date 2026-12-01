@@ -603,11 +603,15 @@ export async function renderWav(pattern, { loops = 4, mute = {}, sampleRate = 44
 }
 
 /**
- * パターンを、つなぎ目のないループの音（WAV）にする。バックグラウンド再生用（<audio loop> で鳴らす）
+ * パターンを、つなぎ目のないループの音にする（表紙のビートで使う）
  * 2回分を作って、2回目だけを切り出す。1回目から響きが続いているので、最後→最初へ戻るところも途切れない
- * 返り値：{ blob, duration（ループ1回の秒数） }
+ * 返り値：
+ *   buffer   … ループ1回分の音（AudioBuffer）。画面を見ているあいだ、すき間なくくり返し鳴らす
+ *   blob     … ループを repeats 回つなげた WAV。バックグラウンドで <audio loop> で鳴らす
+ *              （<audio> はファイルの終わりで巻き戻すときに一瞬すき間ができるので、長めにして回数を減らす）
+ *   duration … ループ1回の秒数
  */
-export async function renderLoop(pattern, { sampleRate = 44100 } = {}) {
+export async function renderLoop(pattern, { sampleRate = 32000, repeats = 3 } = {}) {
   const sd = 60 / pattern.bpm / 4;
   const loopDur = sd * pattern.steps;
   const lead = 0.02;
@@ -622,10 +626,17 @@ export async function renderLoop(pattern, { sampleRate = 44100 } = {}) {
       t += sd;
     }
   }
-  const buf = await ctx.startRendering();
+  const rendered = await ctx.startRendering();
   const from = Math.round((lead + loopDur) * sampleRate), len = Math.round(loopDur * sampleRate);
-  const chans = [0, 1].map((c) => buf.getChannelData(c).subarray(from, from + len));
-  return { blob: encodeChannels(chans, sampleRate), duration: len / sampleRate };
+  const chans = [0, 1].map((c) => rendered.getChannelData(c).slice(from, from + len));
+  const buffer = new AudioBuffer({ numberOfChannels: 2, length: len, sampleRate });
+  chans.forEach((d, c) => buffer.copyToChannel(d, c));
+  const long = chans.map((d) => {
+    const out = new Float32Array(len * repeats);
+    for (let r = 0; r < repeats; r++) out.set(d, r * len);
+    return out;
+  });
+  return { buffer, blob: encodeChannels(long, sampleRate), duration: len / sampleRate };
 }
 
 function encodeWav(buf) {

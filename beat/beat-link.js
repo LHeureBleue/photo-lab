@@ -8,27 +8,33 @@
  *   （ブラウザは、触る前に音を出すことを許さないため）。
  * - 曲は4小節：1〜2小節目は写真の上半分、3〜4小節目は下半分を左から右へ読む（beat-nujabes.js の patternD）。
  * - 写真の解析には、円盤でも使っている軽いサムネイルを読む（1枚数ミリ秒）。
+ * - 写真ごとに4小節を「つなぎ目のないループの音」に一度だけ書き出す（beat-audio.js の renderLoop）。
  *
- * バックグラウンド再生
- * - 写真ごとに4小節を「つなぎ目のないループの音」に一度だけ書き出し（beat-audio.js の renderLoop）、
- *   ふつうの <audio loop> で鳴らす。画面を消したり別のアプリ・タブに移ったりしても鳴り続ける。
+ * 鳴らし方（2つを使い分ける）
+ * - 画面を見ているあいだ：Web Audio でループの音をすき間なくくり返す。
+ *   写真が替わったら、次の小節の頭で、新しい曲の「同じ小節」から続ける（3小節目の途中なら、次は新しい曲の4小節目から）。
+ * - バックグラウンド（画面を消す・別のタブやアプリ）：ふつうの <audio> が引き継ぐ。
+ *   <audio> は画面を見ているあいだも音を消して同じ位置で鳴らし続けていて、隠れた瞬間に音を出す。
+ *   戻ってきたら、また Web Audio に戻す。
+ *   <audio> はファイルの終わりで巻き戻すとき一瞬すき間ができるので、ループを3回つなげた長いファイルにしてある
+ *   （すき間はバックグラウンドのあいだ、約30秒に1回だけ）。
  * - ロック画面や通知に、写真のタイトル（なければ日付）・「宇田写真研究室」・キーとテンポ・写真が出る（Media Session）。
  *   そこから 再生 / 一時停止 / 次・前（＝表紙の写真を替える）ができる。
- * - 鳴っているあいだ、タブの名前の頭に ♪ と写真のタイトルを付ける（PC で別のタブを見ていてもわかる）。
- * - 写真が替わると、次の小節の頭で新しいループに替わる（<audio> を2つ交互に使う）。
- *   バックグラウンドのときは小節を待たずに替える（画面の更新が止まるため）。
+ * - 鳴っているあいだ、タブの名前の頭に ♪ と写真のタイトルを付ける。
  * - frame() を毎フレーム呼ぶと、走査の位置（0〜1）、写真のどちらの半分か、キックの強さが返る。表示に使う。
  */
-import { patternD } from "./beat-nujabes.js?v=202612011334";
-import { renderLoop } from "./beat-audio.js?v=202612011334";
-import { createRings } from "./beat-rings.js?v=202612011334";
+import { patternD } from "./beat-nujabes.js?v=202612011346";
+import { renderLoop } from "./beat-audio.js?v=202612011346";
+import { createRings } from "./beat-rings.js?v=202612011346";
 
 const KEY = "beat-on";
 const SITE = "宇田写真研究室";
-const KEEP = 6;            // 書き出したループを覚えておく写真の数（多いとメモリを使う）
+const KEEP = 4;            // 書き出したループを覚えておく写真の数（1枚 約7MB）
 const SETTLE = 250;        // 写真が替わってから書き出しを始めるまで（ミリ秒）。円盤を速く回したとき、通り過ぎる写真は作らない
 // 長さゼロの WAV（ボタンを押した瞬間に <audio> を「鳴らしてよい」状態にするため）
 const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+
+const barDurOf = (p) => (60 / p.bpm / 4) * 16;
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -44,16 +50,16 @@ export function setupBeat({
   titleOf = (item) => item.title || item.date, onNext = null, onPrev = null,
 }) {
   const rings = ringsCanvas ? createRings(ringsCanvas) : null;   // 右下の、波紋が広がる円
-  const els = [new Audio(), new Audio()];
-  for (const el of els) { el.loop = true; el.preload = "auto"; el.playsInline = true; el.setAttribute("playsinline", ""); }
-  const cache = new Map();   // id → Promise<{ p, url, duration }>
-  let want = null;           // 表紙に出ている写真
-  let ready = null;          // want のループ（書き出し済み）
-  let cur = null;            // いま鳴っている { el, item, p, url, duration }
-  let pending = null;        // 次の小節の頭で替えるもの（{ el, ...ready, bar }）
-  let on = false;
-  let unlocked = false;
-  let lastStep = -1;
+  const el = new Audio();
+  el.loop = true; el.preload = "auto"; el.playsInline = true; el.setAttribute("playsinline", "");
+
+  let ctx = null, out = null;     // Web Audio
+  const cache = new Map();        // id → Promise<{ p, url, buffer, duration }>
+  let want = null;                // 表紙に出ている写真
+  let cur = null;                 // いま鳴っている { item, p, url, buffer, duration, src, start, offset }
+  let pending = null;             // 小節の頭で替わる予定（Web Audio で予約済み）{ ...同上, when }
+  let mode = "web";               // 音を出している側："web"（画面を見ているあいだ）/ "el"（バックグラウンド）
+  let on = false, unlocked = false, lastStep = -1, lastFrameAt = 0;
   const baseTitle = document.title;
 
   // --- ループを用意する（写真ごとに1回だけ）---
@@ -61,78 +67,162 @@ export function setupBeat({
     if (!cache.has(item.id)) {
       cache.set(item.id, loadImage(item.thumb || item.image).then(async (img) => {
         const p = patternD(img);
-        const { blob, duration } = await renderLoop(p);
-        return { p, url: URL.createObjectURL(blob), duration };
+        const { blob, buffer, duration } = await renderLoop(p);
+        return { item, p, url: URL.createObjectURL(blob), buffer, duration };
       }));
-      // 古いものから捨てる（鳴っている・替える予定のものは残す）
-      while (cache.size > KEEP) {
+      while (cache.size > KEEP) {      // 古いものから捨てる（鳴っている・替える予定のものは残す）
         const [id, pr] = cache.entries().next().value;
-        if (id === cur?.item.id || id === want?.id) { cache.delete(id); cache.set(id, pr); break; }
         cache.delete(id);
+        if (id === cur?.item.id || id === pending?.item.id || id === want?.id) { cache.set(id, pr); break; }
         pr.then((r) => URL.revokeObjectURL(r.url)).catch(() => {});
       }
     }
     return cache.get(item.id);
   };
 
+  // 予約していた入れ替えの時刻を過ぎていたら、新しい曲をいまの曲にする
+  function applyPending() {
+    if (pending && mode === "web" && ctx.currentTime >= pending.when) {
+      cur = pending;
+      pending = null;
+      setState(true);
+      syncEl();                 // 音を消している <audio> も新しい曲・新しい位置へ
+    }
+  }
+
+  // --- いまの位置（ループの頭からの秒）---
+  function posOf(rec, at) {
+    return (((rec.offset + (at - rec.start)) % rec.duration) + rec.duration) % rec.duration;
+  }
+  function position() {
+    if (!cur) return 0;
+    if (mode === "el") return el.currentTime % cur.duration;
+    return posOf(cur, ctx.currentTime);
+  }
+
+  // --- Web Audio で鳴らす ---
+  function startSource(rec, when, offset) {
+    const s = ctx.createBufferSource();
+    s.buffer = rec.buffer;
+    s.loop = true;
+    s.connect(out);
+    s.start(when, ((offset % rec.duration) + rec.duration) % rec.duration);
+    return { ...rec, src: s, start: when, offset };
+  }
+  function stopWeb() {
+    for (const r of [cur, pending]) { try { r?.src?.stop(); } catch {} if (r) r.src = null; }
+  }
+
+  // --- <audio>（バックグラウンド用）を、いまの曲・いまの位置に合わせる ---
+  function syncEl(pos = position()) {
+    if (!cur) return;
+    const go = () => { try { el.currentTime = pos; } catch {} el.play().catch(() => {}); };
+    if (el.dataset.url !== cur.url) {
+      el.dataset.url = cur.url;
+      el.src = cur.url;
+      el.addEventListener("loadedmetadata", go, { once: true });
+      el.load();
+    } else go();
+  }
+
+  // 画面から隠れる → <audio> が音を出す
+  function toEl() {
+    if (mode === "el" || !cur) return;
+    applyPending();
+    const pos = position();
+    mode = "el";
+    syncEl(pos);
+    el.muted = false;
+    stopWeb();
+    pending = null;
+  }
+  // 画面に戻る → Web Audio に戻す（すき間なく鳴らせるほう）
+  async function toWeb() {
+    if (mode === "web" || !cur || !on) return;
+    try { await ctx.resume(); } catch {}
+    if (ctx.state !== "running" || mode === "web") return;   // まだ戻せないときは <audio> のまま
+    const lead = 0.06;
+    const when = ctx.currentTime + lead;
+    cur = startSource(cur, when, el.currentTime + lead);
+    mode = "web";
+    setTimeout(() => { if (mode === "web") el.muted = true; }, lead * 1000);
+  }
+  document.addEventListener("visibilitychange", () => { if (!on) return; document.hidden ? toEl() : toWeb(); });
+  // iPhone は戻ったときに Web Audio を自分では再開できないことがあるので、触ったときにもう一度試す
+  addEventListener("pointerdown", () => { if (on && mode === "el" && !document.hidden) toWeb(); }, true);
+
+  // --- 写真が替わったとき ---
   async function setItem(item) {
     want = item;
     if (on) setMeta(item, null);
     await new Promise((r) => setTimeout(r, SETTLE));
     if (want !== item || !on) return;   // 音を出していないあいだは作らない（♪ を押したときに作る）
     const r = await loopFor(item).catch(() => null);
-    if (!r || want !== item) return;   // 作っているあいだに次の写真へ替わっていたら使わない
-    ready = { item, ...r };
+    if (!r || want !== item || !on) return;
     button.title = `${r.p.keyLabel} / ${r.p.bpm} BPM`;
-    if (on) { setMeta(item, r.p); queue(ready); }
+    setMeta(item, r.p);
+    if (!cur) { begin(r); return; }
+    if (cur.item === item && !pending) return;
+    switchTo(r);
   }
 
-  // --- 鳴らす・替える ---
-  function other() { return cur && cur.el === els[0] ? els[1] : els[0]; }
+  // 新しい曲へ：いまの曲の次の小節の頭で、新しい曲の同じ小節から続ける
+  function switchTo(r) {
+    applyPending();
+    const pos = position();
+    const bd = barDurOf(cur.p), nd = barDurOf(r.p);
+    const bars = cur.p.steps / 16;
+    if (mode === "el") {
+      // バックグラウンド：すぐ替える（小節の中の位置もそのまま、新しいテンポに合わせて）
+      const k = Math.floor(pos / bd);
+      const npos = (k % (r.p.steps / 16)) * nd + (pos - k * bd) * (nd / bd);
+      cur = { ...r, src: null, start: 0, offset: 0 };
+      pending = null;
+      syncEl(npos);
+      setState(true);
+      return;
+    }
+    // 画面を見ているとき：小節の頭ぴったりで入れ替える（Web Audio の時刻で予約）
+    try { pending?.src?.stop(); } catch {}
+    const now = ctx.currentTime;
+    const k = Math.floor(pos / bd);
+    let when = now + (bd - (pos - k * bd));
+    if (when - now < 0.03) when += bd;
+    const nextBar = (k + 1 + (when - now > bd ? 1 : 0)) % bars;
+    pending = startSource(r, when, (nextBar % (r.p.steps / 16)) * nd);
+    pending.when = when;
+    try { cur.src?.stop(when); } catch {}
+  }
 
-  async function startWith(r) {
-    const el = other();
-    el.src = r.url;
-    el.currentTime = 0;
-    cur = { el, ...r };
-    pending = null;
-    try { await el.play(); } catch { return; }
-    for (const x of els) if (x !== el) x.pause();
+  // 最初の1曲
+  function begin(r) {
+    if (document.hidden || ctx.state !== "running") {   // 見ていない・Web Audio がまだ動かせないときは <audio> で
+      cur = { ...r, src: null, start: 0, offset: 0 };
+      mode = "el";
+      el.muted = false;
+      syncEl(0);
+    } else {
+      mode = "web";
+      cur = startSource(r, ctx.currentTime + 0.05, 0);
+      el.muted = true;                 // <audio> は音を消して、同じ位置で鳴らし続けておく（バックグラウンドへの引き継ぎ用）
+      syncEl(0);
+    }
     setState(true);
   }
-
-  function queue(r) {
-    if (!cur || cur.el.paused) { startWith(r); return; }
-    if (cur.item === r.item) return;
-    const el = other();
-    el.src = r.url;            // 先に読み込んでおき、小節の頭ですぐ鳴らせるようにする
-    el.load();
-    const sd = 60 / cur.p.bpm / 4;
-    pending = { ...r, el, bar: Math.floor(cur.el.currentTime / (16 * sd)) };
-    if (stalled()) swap();
-  }
-
-  function swap() {
-    if (!pending) return;
-    const prev = cur.el;
-    const { el } = pending;
-    el.currentTime = 0;
-    el.play().then(() => prev.pause()).catch(() => {});
-    cur = { ...pending };
-    pending = null;
-    setState(true);
-  }
-  // バックグラウンドでは画面の更新（frame）が止まるので、音の進みの知らせで替える
-  // （document.hidden にならなくても、画面の更新が 0.5 秒以上止まっていたら同じように替える）
-  let lastFrameAt = 0;
-  const stalled = () => document.hidden || performance.now() - lastFrameAt > 500;
-  for (const el of els) el.addEventListener("timeupdate", () => { if (pending && el === cur?.el && stalled()) swap(); });
 
   function unlock() {
-    // ボタンを押した瞬間（ここだけはブラウザが音を許す）に、2つの <audio> を一度鳴らしておく
-    if (unlocked) return;
-    unlocked = true;
-    for (const el of els) { el.src = SILENT; el.play().catch(() => {}); }
+    // ボタンを押した瞬間（ここだけはブラウザが音を許す）に、Web Audio と <audio> を鳴らせる状態にしておく
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      out = ctx.createGain();
+      out.connect(ctx.destination);
+    }
+    ctx.resume().catch(() => {});
+    if (!unlocked) {
+      unlocked = true;
+      el.src = SILENT;
+      el.play().catch(() => {});
+    }
   }
 
   function setState(playing) {
@@ -162,14 +252,20 @@ export function setupBeat({
     show(v);
     if (v) {
       unlock();
-      if (want) setMeta(want, ready?.item === want ? ready.p : null);
-      if (cur && cur.item === want) { try { await cur.el.play(); setState(true); } catch {} return; }
-      const r = ready?.item === want && ready.url ? ready : want ? { item: want, ...(await loopFor(want).catch(() => null)) } : null;
-      if (r?.p) button.title = `${r.p.keyLabel} / ${r.p.bpm} BPM`;
-      if (on && r?.url) { setMeta(r.item, r.p); await startWith(r); }
+      if (!want) return;
+      setMeta(want, null);
+      const r = await loopFor(want).catch(() => null);
+      if (!on || !r) return;
+      button.title = `${r.p.keyLabel} / ${r.p.bpm} BPM`;
+      setMeta(r.item, r.p);
+      cur = null; pending = null;
+      begin(r);
     } else {
+      stopWeb();
       pending = null;
-      for (const el of els) el.pause();
+      cur = null;
+      el.pause();
+      mode = "web";
       setState(false);
     }
   }
@@ -203,39 +299,35 @@ export function setupBeat({
   }
 
   // 小さなクリック音（ジュークボックスを指で回したときの「カチッ」）
-  let clickCtx = null;
   function click() {
-    if (!on || !cur) return;
+    if (!on || !cur || !ctx || mode !== "web") return;
     try {
-      clickCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-      const c = clickCtx, t = c.currentTime;
-      const b = c.createBuffer(1, Math.floor(c.sampleRate * 0.03), c.sampleRate);
+      const t = ctx.currentTime;
+      const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.03), ctx.sampleRate);
       const d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
-      const src = c.createBufferSource(); src.buffer = b;
-      const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 6800;
-      const g = c.createGain(); g.gain.value = 0.12;
-      src.connect(hp).connect(g).connect(c.destination);
+      const src = ctx.createBufferSource(); src.buffer = b;
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 6800;
+      const g = ctx.createGain(); g.gain.value = 0.12;
+      src.connect(hp).connect(g).connect(ctx.destination);
       src.start(t);
     } catch {}
   }
 
   return {
     setItem,
-    get playing() { return !!cur && !cur.el.paused; },
+    get playing() { return on && !!cur; },
     /** 毎フレーム：{ scan: 走査の位置 0〜1（鳴っていなければ -1）, half: 0＝上半分 / 1＝下半分 / -1＝写真全体,
      *               kick: この列でキックが鳴ったらその強さ } */
     frame() {
       lastFrameAt = performance.now();
-      const playing = !!cur && !cur.el.paused && cur.el.currentTime > 0;
+      applyPending();             // 予約していた入れ替えの時刻になったら、表示も新しい曲へ
+      const playing = on && !!cur && (mode === "el" ? !el.paused : !!cur.src);
       rings?.draw(playing);
       if (!playing) { lastStep = -1; return { scan: -1, half: -1, kick: 0 }; }
       const p = cur.p;
       const sd = 60 / p.bpm / 4;
-      const t = cur.el.currentTime;
-      // 次の小節の頭になったら、替える予定のループへ
-      if (pending && Math.floor(t / (16 * sd)) !== pending.bar) { swap(); return this.frame(); }
-      const pos = t / sd;
+      const pos = Math.max(0, position()) / sd;
       const step = Math.floor(pos) % p.steps, frac = pos - Math.floor(pos);
       let kick = 0;
       if (step !== lastStep) {
@@ -260,5 +352,15 @@ export function setupBeat({
       return { scan: (step + frac) / p.steps, half: -1, kick };
     },
     click,
+    /** 確認用：いまの状態（どちらで鳴っているか、どの写真か、ループの中の位置・小節、予約中の入れ替え） */
+    status() {
+      const pos = cur ? position() : 0;
+      return {
+        on, mode, ctx: ctx?.state, item: cur?.item.id, bpm: cur?.p.bpm, pos,
+        bar: cur ? Math.floor(pos / barDurOf(cur.p)) : -1,
+        pending: pending ? { item: pending.item.id, in: pending.when - ctx.currentTime, startBar: Math.round(pending.offset / barDurOf(pending.p)) } : null,
+        elMuted: el.muted, elPaused: el.paused, elPos: el.currentTime,
+      };
+    },
   };
 }
