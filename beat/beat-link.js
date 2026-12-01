@@ -23,9 +23,9 @@
  * - 鳴っているあいだ、タブの名前の頭に ♪ と写真のタイトルを付ける。
  * - frame() を毎フレーム呼ぶと、走査の位置（0〜1）、写真のどちらの半分か、キックの強さが返る。表示に使う。
  */
-import { patternD } from "./beat-nujabes.js?v=202612011346";
-import { renderLoop } from "./beat-audio.js?v=202612011346";
-import { createRings } from "./beat-rings.js?v=202612011346";
+import { patternD } from "./beat-nujabes.js?v=202612011357";
+import { renderLoop } from "./beat-audio.js?v=202612011357";
+import { createRings } from "./beat-rings.js?v=202612011357";
 
 const KEY = "beat-on";
 const SITE = "宇田写真研究室";
@@ -35,6 +35,10 @@ const SETTLE = 250;        // 写真が替わってから書き出しを始め�
 const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 
 const barDurOf = (p) => (60 / p.bpm / 4) * 16;
+// Web Audio と <audio> を受け渡すときの重ね時間（秒）。いきなり切ると「ジジッ」と鳴るので、短く重ねてつなぐ
+const XFADE = 0.03;
+// 音を消して鳴らしている <audio> のずれが、これ以内なら位置を動かさない（動かすと一瞬とぎれる）
+const DRIFT_OK = 0.03;
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -114,9 +118,10 @@ export function setupBeat({
   }
 
   // --- <audio>（バックグラウンド用）を、いまの曲・いまの位置に合わせる ---
-  function syncEl(pos = position()) {
+  // pos を省くと、読み込みが終わって鳴らし始める「その時点」の位置に合わせる（読み込み待ちのぶん遅れないように）
+  function syncEl(pos = null) {
     if (!cur) return;
-    const go = () => { try { el.currentTime = pos; } catch {} el.play().catch(() => {}); };
+    const go = () => { try { el.currentTime = pos ?? position() + 0.015; } catch {} el.play().catch(() => {}); };
     if (el.dataset.url !== cur.url) {
       el.dataset.url = cur.url;
       el.src = cur.url;
@@ -125,27 +130,61 @@ export function setupBeat({
     } else go();
   }
 
+  // <audio> と Web Audio の位置の差（秒。ループの中で近いほうを向く。<audio> が進んでいればプラス）
+  function drift(webPos) {
+    const d = cur.duration;
+    let x = (el.currentTime % d) - webPos;
+    if (x > d / 2) x -= d;
+    if (x < -d / 2) x += d;
+    return x;
+  }
+
   // 画面から隠れる → <audio> が音を出す
+  // ずれが小さければ位置は動かさずに音を出すだけ。Web Audio は少し重ねてから小さくして止める（いきなり切らない）
   function toEl() {
     if (mode === "el" || !cur) return;
     applyPending();
     const pos = position();
     mode = "el";
-    syncEl(pos);
+    el.playbackRate = 1;
+    if (el.dataset.url !== cur.url || el.paused || Math.abs(drift(pos)) > DRIFT_OK) syncEl(pos);
     el.muted = false;
-    stopWeb();
+    const now = ctx.currentTime;
+    out.gain.cancelScheduledValues(now);
+    out.gain.setValueAtTime(out.gain.value, now);
+    out.gain.linearRampToValueAtTime(0, now + XFADE);
+    for (const r of [cur, pending]) { try { r?.src?.stop(now + XFADE + 0.01); } catch {} if (r) r.src = null; }
     pending = null;
   }
   // 画面に戻る → Web Audio に戻す（すき間なく鳴らせるほう）
+  // Web Audio を <audio> と同じ位置で鳴らし始めて少しずつ大きくし、重なったところで <audio> の音を消す
   async function toWeb() {
     if (mode === "web" || !cur || !on) return;
     try { await ctx.resume(); } catch {}
     if (ctx.state !== "running" || mode === "web") return;   // まだ戻せないときは <audio> のまま
-    const lead = 0.06;
+    const lead = 0.05;
     const when = ctx.currentTime + lead;
+    out.gain.cancelScheduledValues(ctx.currentTime);
+    out.gain.setValueAtTime(0, ctx.currentTime);
+    out.gain.setValueAtTime(0, when);
+    out.gain.linearRampToValueAtTime(1, when + XFADE);
     cur = startSource(cur, when, el.currentTime + lead);
     mode = "web";
-    setTimeout(() => { if (mode === "web") el.muted = true; }, lead * 1000);
+    setTimeout(() => { if (mode === "web") el.muted = true; }, (lead + XFADE) * 1000);
+  }
+
+  // 画面を見ているあいだ、音を消している <audio> を Web Audio にそっと合わせ続ける
+  // （位置を飛ばすのではなく、再生の速さをほんの少し変えて追いつかせる。大きくずれたときだけ位置を合わせる）
+  let lastNudge = 0;
+  function keepInSync() {
+    if (mode !== "web" || !cur?.src || el.paused || !el.muted || el.dataset.url !== cur.url) return;
+    const now = performance.now();
+    if (now - lastNudge < 500) return;
+    lastNudge = now;
+    const x = drift(posOf(cur, ctx.currentTime));
+    if (Math.abs(x) > 0.25) { el.playbackRate = 1; syncEl(); return; }
+    // 音を消しているので、速さを変えても聞こえない。ずれの大きさに合わせて 0.5 秒ほどで追いつく速さにする
+    el.playbackRate = Math.abs(x) < 0.005 ? 1 : Math.max(0.9, Math.min(1.1, 1 - x * 2));
   }
   document.addEventListener("visibilitychange", () => { if (!on) return; document.hidden ? toEl() : toWeb(); });
   // iPhone は戻ったときに Web Audio を自分では再開できないことがあるので、触ったときにもう一度試す
@@ -203,9 +242,12 @@ export function setupBeat({
       syncEl(0);
     } else {
       mode = "web";
+      out.gain.cancelScheduledValues(ctx.currentTime);
+      out.gain.setValueAtTime(1, ctx.currentTime);   // バックグラウンドへの受け渡しで 0 にしたままのことがあるので戻す
+      el.playbackRate = 1;
       cur = startSource(r, ctx.currentTime + 0.05, 0);
       el.muted = true;                 // <audio> は音を消して、同じ位置で鳴らし続けておく（バックグラウンドへの引き継ぎ用）
-      syncEl(0);
+      syncEl();                        // 読み込みが終わった時点の位置に合わせる
     }
     setState(true);
   }
@@ -217,6 +259,8 @@ export function setupBeat({
       out = ctx.createGain();
       out.connect(ctx.destination);
     }
+    // iPhone（iOS 17 から）：音楽を鳴らすページだと伝えて、止められにくくする
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
     ctx.resume().catch(() => {});
     if (!unlocked) {
       unlocked = true;
@@ -322,6 +366,7 @@ export function setupBeat({
     frame() {
       lastFrameAt = performance.now();
       applyPending();             // 予約していた入れ替えの時刻になったら、表示も新しい曲へ
+      keepInSync();
       const playing = on && !!cur && (mode === "el" ? !el.paused : !!cur.src);
       rings?.draw(playing);
       if (!playing) { lastStep = -1; return { scan: -1, half: -1, kick: 0 }; }
