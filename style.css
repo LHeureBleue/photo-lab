@@ -125,6 +125,22 @@ ul { list-style: none; }
   transition: background .2s, color .2s;
 }
 .arrow:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+/* ♪（写真のビート。jukebox.html だけ）：鳴っているあいだは黒く塗る */
+.beat-btn { margin-left: 6px; }
+.beat-btn.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+/* 波紋の円：右下、ナビの左。円の中心が下から約 85px、右のナビから少し離れた位置 */
+.beat-rings {
+  position: fixed;
+  width: 230px;
+  height: 230px;
+  right: calc(var(--gutter) + 95px);
+  bottom: -30px;
+  pointer-events: none;
+  z-index: 1;
+}
+@media (max-width: 720px), (orientation: landscape) and (max-height: 500px) {
+  .beat-rings { display: none; }   /* スマホでは円盤があるので出さない */
+}
 
 /* ---------- ナビ ---------- */
 .navs { display: contents; }   /* PC では包みを無視して、中の2つをそれぞれ固定配置 */

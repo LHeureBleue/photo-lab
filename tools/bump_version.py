@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # 版番号を付ける対象：自分のサイトの .css / .js（外部の CDN は対象外）
 PATTERN = re.compile(r'((?:href|src)="(?!https?:)[^"]+\.(?:css|js))(?:\?v=[\w-]+)?(")')
 # main.js の中で読み込んでいる photo3d.js / intro.js にも付ける
-IMPORT = re.compile(r'((?:from |import\()"\./(?:photo3d|intro|jukebox)\.js)(?:\?v=[\w-]+)?(")')
+IMPORT = re.compile(r'((?:from |import\()"\./(?:photo3d|intro|jukebox|beat/beat-link)\.js)(?:\?v=[\w-]+)?(")')
+# beat/beat-link.js の中で読み込んでいる beat/ の部品にも付ける
+BEAT_IMPORT = re.compile(r'(from "\./beat-(?:engine|audio|rings)\.js)(?:\?v=[\w-]+)?(")')
 
 
 def main() -> None:
@@ -37,6 +39,14 @@ def main() -> None:
     if n != s:
         main.write_text(n, encoding="utf-8")
         changed.append(main.name)
+    # 写真のビート（beat/beat-link.js が読み込む部品）
+    link = ROOT / "beat" / "beat-link.js"
+    if link.exists():
+        s = link.read_text(encoding="utf-8")
+        n = BEAT_IMPORT.sub(rf"\1?v={v}\2", s)
+        if n != s:
+            link.write_text(n, encoding="utf-8")
+            changed.append("beat/beat-link.js")
     print(f"版番号を {v} にしました: {', '.join(changed) or '変更なし'}")
 
 

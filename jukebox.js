@@ -62,7 +62,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const TAU = Math.PI * 2;
 const wrap = (a) => ((a % TAU) + TAU * 1.5) % TAU - Math.PI;   // -π〜π にまとめる
 
-export async function setupJukebox({ scene, camera, stage, controls, pivot, items, loadPrint, disposePrint = () => {}, getViewDist, getCurrent, onPick }) {
+export async function setupJukebox({ scene, camera, stage, controls, pivot, items, loadPrint, disposePrint = () => {}, getViewDist, getCurrent, onPick, beatSync = () => false, onTick = () => {} }) {
   const touch = matchMedia("(hover: none)").matches;          // 指で操作する端末か
   const portrait = matchMedia("(max-width: 720px)");          // 縦向きのスマホ（円盤を下から出す）
 
@@ -286,6 +286,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
   tapper.innerHTML = '<input type="checkbox" switch tabindex="-1">';
   document.body.appendChild(tapper);
   function haptic() {
+    onTick();
     if (navigator.vibrate) navigator.vibrate(8);
     else tapper.click();
   }
@@ -351,7 +352,7 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
   const camLocal = new THREE.Vector3();
   const tmpM = new THREE.Matrix4();
 
-  return function update(dt) {
+  const update = function update(dt) {
     const viewDist = getViewDist();
     const halfH = viewDist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const halfW = halfH * camera.aspect;
@@ -488,8 +489,9 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
     // 送り：1枚ずつ。マウスはカーソルが円盤の上にあるあいだ、ボタンで開くときは開いているあいだ、
     // 縦向きのスマホはなぞっているあいだ止めておく
     // （指のときは自動では送らない。送るたびに表紙が替わってしまうので）
+    // ビートが鳴っているあいだは、時間ではなく小節の頭で送る（下の update.advance）
     const hold = touch || onWheel;
-    if (!hold) {
+    if (!hold && !beatSync()) {
       wait -= dt;
       if (wait <= 0) { target += 1; wait = JUKEBOX.dwell; }
     }
@@ -565,4 +567,9 @@ export async function setupJukebox({ scene, camera, stage, controls, pivot, item
       document.body.classList.toggle("juke-open", k > 0.5);
     }
   };
+  // ビートの小節の頭で1枚送る（マウスで、カーソルが円盤の上にないときだけ。指のときは送らない）
+  update.advance = () => {
+    if (!touch && !onWheel) { target += 1; wait = JUKEBOX.dwell; }
+  };
+  return update;
 }

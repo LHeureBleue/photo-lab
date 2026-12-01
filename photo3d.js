@@ -211,11 +211,12 @@ export async function createPhotoPrint(item, renderer, size = 2, { lite = false 
   const geo = new THREE.BoxGeometry(W, H, T, seg, Math.max(lite ? 4 : 8, Math.round(seg * H / W)), 1);
   // 反らせる前の位置（-1〜1）を覚えておく：回したときのたわみ（flex）に使う
   const pos = geo.attributes.position;
-  const fu = new Float32Array(pos.count), fv = new Float32Array(pos.count);
+  const fu = new Float32Array(pos.count), fv = new Float32Array(pos.count), fp = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i) / (W / 2), v = pos.getY(i) / (H / 2);
     fu[i] = u * Math.abs(u);          // 中心は動かず、端ほど大きく動く
     fv[i] = v * Math.abs(v);
+    fp[i] = (u * u + v * v) / 2;      // ビートの脈打ち：四辺がそろって手前へ
   }
   bendGeometry(geo, W, H, rand, type);
   const baseZ = Float32Array.from({ length: pos.count }, (_, i) => pos.getZ(i));
@@ -231,6 +232,20 @@ export async function createPhotoPrint(item, renderer, size = 2, { lite = false 
   const back = new THREE.MeshStandardMaterial({
     map: backTex, roughness: 0.95, emissive: 0xffffff, emissiveMap: backTex, emissiveIntensity: 0.22,
   });
+  // ビートの走査線（beat/beat-link.js）：写真の面の上を、左から右へ細い光が通る。-1 で消える
+  const scanU = { value: -1 };
+  front.onBeforeCompile = (sh) => {
+    sh.uniforms.uScan = scanU;
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uScan;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        if (uScan >= 0.0) {
+          float d = uScan - vMapUv.x;
+          float line = 1.0 - smoothstep(0.0, 0.004, abs(d));
+          float tail = d > 0.0 ? exp(-d * 45.0) : 0.0;
+          totalEmissiveRadiance += vec3(line * 0.35 + tail * 0.1);
+        }`);
+  };
   // BoxGeometry の面の順番：+x, -x, +y, -y, +z(表), -z(裏)
   const mesh = new THREE.Mesh(geo, [edge, edge, edge, edge, front, back]);
 
@@ -238,16 +253,18 @@ export async function createPhotoPrint(item, renderer, size = 2, { lite = false 
    * 回したときのたわみ。紙を持って振ると、端が少し遅れてついてくる感じを出す。
    *   fx … 左右に回したときのたわみ量（左右の端が前後逆向きに動く）
    *   fy … 上下に回したときのたわみ量
-   * どちらも 0 なら元の形に戻る。
+   *   pulse … ビートの脈打ち（四辺がそろって手前へ反る）
+   * どれも 0 なら元の形に戻る。
    */
-  let lastFx = 0, lastFy = 0;
-  mesh.userData.flex = (fx, fy) => {
-    if (Math.abs(fx - lastFx) < 1e-5 && Math.abs(fy - lastFy) < 1e-5) return;
-    lastFx = fx; lastFy = fy;
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, baseZ[i] + fx * fu[i] + fy * fv[i]);
+  let lastFx = 0, lastFy = 0, lastP = 0;
+  mesh.userData.flex = (fx, fy, pulse = 0) => {
+    if (Math.abs(fx - lastFx) < 1e-5 && Math.abs(fy - lastFy) < 1e-5 && Math.abs(pulse - lastP) < 1e-5) return;
+    lastFx = fx; lastFy = fy; lastP = pulse;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, baseZ[i] + fx * fu[i] + fy * fv[i] + pulse * fp[i]);
     pos.needsUpdate = true;
     geo.computeVertexNormals();
   };
+  mesh.userData.setScan = (x) => { scanU.value = x; };
   return mesh;
 }
 

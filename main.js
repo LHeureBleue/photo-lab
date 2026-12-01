@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202612010133";
+import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202612011111";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -196,6 +196,7 @@ function renderInfo(item) {
     $(cell).textContent = val || "";
   }
   $("itemTitle").href = `diary.html?d=${item.id}`;
+  beat?.setItem(item);           // 表紙の写真のビートへ（次の小節の頭で替わる）
 }
 
 /* ============================================================
@@ -213,6 +214,13 @@ const INTRO_ON = document.body.hasAttribute("data-intro") &&
   !matchMedia("(prefers-reduced-motion: reduce)").matches;
 let introUpdate = null;          // イントロ中、毎フレーム呼ぶ処理
 let jukeUpdate = null;           // ジュークボックス（jukebox.html）を毎フレーム動かす処理
+let beat = null;                 // 写真のビート（<body data-beat> のページだけ。beat/beat-link.js）
+let kickPulse = 0;               // キックが鳴った直後ほど大きい（0〜1）。写真が脈打つ
+const BEAT_FX = {
+  pulse: 0.006,   // キックで写真の四辺が手前へ反る量（0 で反らない）。かなり控えめに
+  bump: 0.002,    // キックで写真が大きくなる割合
+  decay: 9,       // 脈打ちが収まる速さ（大きいほど早く収まる）
+};
 let sway = INTRO_ON ? 0 : 1;     // 揺れの強さ 0〜1
 let swayOn = !INTRO_ON;
 
@@ -255,7 +263,7 @@ function updateFlex(dt) {
   }
   const fx = Math.abs(flex.x.s) < 1e-4 ? 0 : flex.x.s;
   const fy = Math.abs(flex.y.s) < 1e-4 ? 0 : flex.y.s;
-  current.obj.userData.flex?.(fx, fy);
+  current.obj.userData.flex?.(fx, fy, BEAT_FX.pulse * kickPulse);
 }
 
 function tick() {
@@ -271,10 +279,22 @@ function tick() {
   introUpdate?.(dt);
   jukeUpdate?.(dt);
 
+  // ビート：走査線の位置と、キックの脈打ち
+  let scan = -1;
+  if (beat) {
+    const b = beat.frame();
+    scan = b.scan;
+    if (b.kick) kickPulse = Math.max(kickPulse, b.kick);
+  }
+  kickPulse *= Math.exp(-dt * BEAT_FX.decay);
+  if (kickPulse < 1e-3) kickPulse = 0;
+  current?.obj.userData.setScan?.(scan);
+  leaving?.obj.userData.setScan?.(-1);
+
   if (current) {
     current.t = Math.min(1, current.t + dt * 2.2);
     const k = easeOut(current.t);
-    current.obj.scale.setScalar((0.85 + 0.15 * k) * Math.max(k, 0.0001));
+    current.obj.scale.setScalar((0.85 + 0.15 * k) * Math.max(k, 0.0001) * (1 + BEAT_FX.bump * kickPulse));
     current.obj.position.x = (1 - k) * 1.5 * current.dir;
     current.obj.rotation.z = (1 - k) * 0.15 * current.dir;
   }
@@ -391,6 +411,11 @@ function buildGrid() {
  * ============================================================ */
 await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
 buildGrid();
+if (document.body.hasAttribute("data-beat") && $("beatBtn")) {
+  const { setupBeat } = await import("./beat/beat-link.js?v=202612011111");
+  // 鳴っているあいだ、ジュークボックスの円盤は1小節ごとに1枚送る（テンポに合わせて回る）
+  beat = setupBeat({ button: $("beatBtn"), rings: $("beatRings"), onBar: () => jukeUpdate?.advance?.() });
+}
 if (!SEQ.length) $("loading").textContent = "まだ写真がありません";
 const start = Math.max(0, SEQ.findIndex((it) => "#" + it.id === location.hash));
 if (INTRO_ON && SEQ.length) {
@@ -411,12 +436,15 @@ if (INTRO_ON && SEQ.length) {
 const JUKE_PICKED = (window.JUKEBOX_LIST || []).map((id) => byId.get(id)).filter(Boolean);
 const JUKE = JUKE_PICKED.length ? JUKE_PICKED : SEQ;
 if (document.body.hasAttribute("data-jukebox") && JUKE.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202612010133");
+  const { setupJukebox } = await import("./jukebox.js?v=202612011111");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: JUKE,
     getViewDist: () => viewDist,
     getCurrent: () => SEQ[index],                // 表紙に出ている写真（円盤には入れない）
+    beatSync: () => !!beat?.playing,             // ビートが鳴っているあいだは、小節に合わせて送る
+    onTick: () => beat?.click(),                 // 指で回したときの「カチッ」に音も
+
     loadPrint: (item) => createPhotoPrint(
       { ...item, image: item.thumb || item.image, dateLabel: fmt(item.date) }, renderer, 1.8, { lite: true }),
     disposePrint,
@@ -436,7 +464,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202612010133");
+  const { runIntro } = await import("./intro.js?v=202612011111");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,

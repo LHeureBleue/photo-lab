@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&family=Zen+Kaku+Gothic+New:wght@300;400;500&family=Zen+Kurenaido&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202612010133">
+  <link rel="stylesheet" href="style.css?v=202612011111">
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -16,7 +16,7 @@
     } }
   </script>
 </head>
-<body data-jukebox>
+<body data-jukebox data-beat>
   <!-- 3D ビューア（背面いっぱい） -->
   <div id="stage" aria-label="写真の3D表示（ドラッグで回転）"></div>
   <div id="loading">読み込み中…</div>
@@ -48,6 +48,7 @@
     <div class="arrows">
       <button class="arrow" id="prevBtn" type="button" aria-label="前の写真">←</button>
       <button class="arrow" id="nextBtn" type="button" aria-label="次の写真">→</button>
+      <button class="arrow beat-btn" id="beatBtn" type="button" aria-pressed="false" aria-label="写真の音を鳴らす">♪</button>
     </div>
   </section>
 
@@ -77,6 +78,9 @@
       </ul>
     </nav>
   </div>
+
+  <!-- ビートに合わせて波紋が広がる円（♪ で音を出しているあいだだけ見える。beat/beat-rings.js） -->
+  <canvas class="beat-rings" id="beatRings" aria-hidden="true"></canvas>
 
   <footer class="site-footer">© 2026 UDA PHOTOGRAPHIC LABORATORY</footer>
 
@@ -112,11 +116,11 @@
     </div>
   </div>
 
-  <script src="pull-refresh.js?v=202612010133"></script>
-  <script src="site.config.js?v=202612010133"></script>
-  <script src="data/diary.js?v=202612010133"></script>
-  <script src="data/cover.js?v=202612010133"></script>
-  <script src="data/jukebox.js?v=202612010133"></script>
-  <script type="module" src="main.js?v=202612010133"></script>
+  <script src="pull-refresh.js?v=202612011111"></script>
+  <script src="site.config.js?v=202612011111"></script>
+  <script src="data/diary.js?v=202612011111"></script>
+  <script src="data/cover.js?v=202612011111"></script>
+  <script src="data/jukebox.js?v=202612011111"></script>
+  <script type="module" src="main.js?v=202612011111"></script>
 </body>
 </html>
