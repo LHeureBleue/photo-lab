@@ -602,16 +602,46 @@ export async function renderWav(pattern, { loops = 4, mute = {}, sampleRate = 44
   return encodeWav(buf);
 }
 
+/**
+ * パターンを、つなぎ目のないループの音（WAV）にする。バックグラウンド再生用（<audio loop> で鳴らす）
+ * 2回分を作って、2回目だけを切り出す。1回目から響きが続いているので、最後→最初へ戻るところも途切れない
+ * 返り値：{ blob, duration（ループ1回の秒数） }
+ */
+export async function renderLoop(pattern, { sampleRate = 44100 } = {}) {
+  const sd = 60 / pattern.bpm / 4;
+  const loopDur = sd * pattern.steps;
+  const lead = 0.02;
+  const ctx = new OfflineAudioContext(2, Math.ceil((lead + loopDur * 2 + 0.1) * sampleRate), sampleRate);
+  const bus = buildBus(ctx);
+  bus.setTempo(pattern.bpm, 0);
+  bus.setFx(pattern.fx, 0);
+  let t = lead;
+  for (let l = 0; l < 2; l++) {
+    for (let s = 0; s < pattern.steps; s++) {
+      scheduleStep(bus, pattern, s, t + swingOffset(pattern, s, sd), sd);
+      t += sd;
+    }
+  }
+  const buf = await ctx.startRendering();
+  const from = Math.round((lead + loopDur) * sampleRate), len = Math.round(loopDur * sampleRate);
+  const chans = [0, 1].map((c) => buf.getChannelData(c).subarray(from, from + len));
+  return { blob: encodeChannels(chans, sampleRate), duration: len / sampleRate };
+}
+
 function encodeWav(buf) {
-  const ch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
+  const chans = [];
+  for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
+  return encodeChannels(chans, buf.sampleRate);
+}
+
+function encodeChannels(chans, sr) {
+  const ch = chans.length, len = chans[0].length;
   const data = new DataView(new ArrayBuffer(44 + len * ch * 2));
   const str = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
   str(0, "RIFF"); data.setUint32(4, 36 + len * ch * 2, true); str(8, "WAVE");
   str(12, "fmt "); data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, ch, true);
   data.setUint32(24, sr, true); data.setUint32(28, sr * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true);
   str(36, "data"); data.setUint32(40, len * ch * 2, true);
-  const chans = [];
-  for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
   let o = 44;
   for (let i = 0; i < len; i++) {
     for (let c = 0; c < ch; c++) {

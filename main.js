@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202612011226";
+import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202612011334";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -413,9 +413,16 @@ function buildGrid() {
 await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
 buildGrid();
 if (document.body.hasAttribute("data-beat") && $("beatBtn")) {
-  const { setupBeat } = await import("./beat/beat-link.js?v=202612011226");
+  const { setupBeat } = await import("./beat/beat-link.js?v=202612011334");
   // 鳴っているあいだ、ジュークボックスの円盤は1小節ごとに1枚送る（テンポに合わせて回る）
-  beat = setupBeat({ button: $("beatBtn"), rings: $("beatRings"), onBar: () => jukeUpdate?.advance?.() });
+  beat = setupBeat({
+    button: $("beatBtn"), rings: $("beatRings"),
+    onBar: () => jukeUpdate?.advance?.(),
+    // ロック画面・通知に出す名前と、そこからの「次へ / 前へ」
+    titleOf: (item) => item.title || fmt(item.date),
+    onNext: () => show(index + 1, 1),
+    onPrev: () => show(index - 1, -1),
+  });
 }
 if (!SEQ.length) $("loading").textContent = "まだ写真がありません";
 const start = Math.max(0, SEQ.findIndex((it) => "#" + it.id === location.hash));
@@ -437,7 +444,7 @@ if (INTRO_ON && SEQ.length) {
 const JUKE_PICKED = (window.JUKEBOX_LIST || []).map((id) => byId.get(id)).filter(Boolean);
 const JUKE = JUKE_PICKED.length ? JUKE_PICKED : SEQ;
 if (document.body.hasAttribute("data-jukebox") && JUKE.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202612011226");
+  const { setupJukebox } = await import("./jukebox.js?v=202612011334");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: JUKE,
@@ -465,7 +472,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202612011226");
+  const { runIntro } = await import("./intro.js?v=202612011334");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,
