@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202612011111";
+import { setupPhotoScene, createPhotoPrint, disposePrint } from "./photo3d.js?v=202612011226";
 
 const ITEMS = (window.DIARY || []).slice().sort((a, b) =>
   a.date === b.date ? 0 : (a.date < b.date ? 1 : -1));  // 同じ日は diary.js の並び順のまま
@@ -280,15 +280,16 @@ function tick() {
   jukeUpdate?.(dt);
 
   // ビート：走査線の位置と、キックの脈打ち
-  let scan = -1;
+  let scan = -1, half = -1;
   if (beat) {
     const b = beat.frame();
     scan = b.scan;
+    half = b.half;
     if (b.kick) kickPulse = Math.max(kickPulse, b.kick);
   }
   kickPulse *= Math.exp(-dt * BEAT_FX.decay);
   if (kickPulse < 1e-3) kickPulse = 0;
-  current?.obj.userData.setScan?.(scan);
+  current?.obj.userData.setScan?.(scan, half);
   leaving?.obj.userData.setScan?.(-1);
 
   if (current) {
@@ -412,7 +413,7 @@ function buildGrid() {
 await document.fonts.load('20px "Zen Kaku Gothic New"').catch(() => {});
 buildGrid();
 if (document.body.hasAttribute("data-beat") && $("beatBtn")) {
-  const { setupBeat } = await import("./beat/beat-link.js?v=202612011111");
+  const { setupBeat } = await import("./beat/beat-link.js?v=202612011226");
   // 鳴っているあいだ、ジュークボックスの円盤は1小節ごとに1枚送る（テンポに合わせて回る）
   beat = setupBeat({ button: $("beatBtn"), rings: $("beatRings"), onBar: () => jukeUpdate?.advance?.() });
 }
@@ -436,7 +437,7 @@ if (INTRO_ON && SEQ.length) {
 const JUKE_PICKED = (window.JUKEBOX_LIST || []).map((id) => byId.get(id)).filter(Boolean);
 const JUKE = JUKE_PICKED.length ? JUKE_PICKED : SEQ;
 if (document.body.hasAttribute("data-jukebox") && JUKE.length > 1) {
-  const { setupJukebox } = await import("./jukebox.js?v=202612011111");
+  const { setupJukebox } = await import("./jukebox.js?v=202612011226");
   jukeUpdate = await setupJukebox({
     scene, camera, renderer, stage, controls, pivot,
     items: JUKE,
@@ -464,7 +465,7 @@ async function playIntro(i) {
   const heroItem = SEQ[i];
   // 一緒に舞う写真：表紙の写真以外から、ばらばらに選ぶ
   const pool = ITEMS.filter((it) => it !== heroItem).sort(() => Math.random() - 0.5);
-  const { runIntro } = await import("./intro.js?v=202612011111");
+  const { runIntro } = await import("./intro.js?v=202612011226");
   try {
     const hero = await runIntro({
       scene, camera, viewDist,

@@ -20,7 +20,7 @@ PATTERN = re.compile(r'((?:href|src)="(?!https?:)[^"]+\.(?:css|js))(?:\?v=[\w-]+
 # main.js の中で読み込んでいる photo3d.js / intro.js にも付ける
 IMPORT = re.compile(r'((?:from |import\()"\./(?:photo3d|intro|jukebox|beat/beat-link)\.js)(?:\?v=[\w-]+)?(")')
 # beat/beat-link.js の中で読み込んでいる beat/ の部品にも付ける
-BEAT_IMPORT = re.compile(r'(from "\./beat-(?:engine|audio|rings)\.js)(?:\?v=[\w-]+)?(")')
+BEAT_IMPORT = re.compile(r'(from "\./beat-(?:engine|audio|rings|nujabes)\.js)(?:\?v=[\w-]+)?(")')
 
 
 def main() -> None:
@@ -39,14 +39,13 @@ def main() -> None:
     if n != s:
         main.write_text(n, encoding="utf-8")
         changed.append(main.name)
-    # 写真のビート（beat/beat-link.js が読み込む部品）
-    link = ROOT / "beat" / "beat-link.js"
-    if link.exists():
-        s = link.read_text(encoding="utf-8")
+    # 写真のビート（beat/ の中で読み込みあっている部品）
+    for f in sorted((ROOT / "beat").glob("*.js")):
+        s = f.read_text(encoding="utf-8")
         n = BEAT_IMPORT.sub(rf"\1?v={v}\2", s)
         if n != s:
-            link.write_text(n, encoding="utf-8")
-            changed.append("beat/beat-link.js")
+            f.write_text(n, encoding="utf-8")
+            changed.append(f"beat/{f.name}")
     print(f"版番号を {v} にしました: {', '.join(changed) or '変更なし'}")
 
 

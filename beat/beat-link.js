@@ -8,11 +8,12 @@
  *   （ブラウザは、触る前に音を出すことを許さないため）。
  * - 表紙の写真が替わると、その写真のビートに替わる。替わるのは次の小節の頭（リズムが途切れない）。
  * - 写真の解析には、円盤でも使っている軽いサムネイルを読む（1枚数ミリ秒）。
- * - frame() を毎フレーム呼ぶと、走査の位置（0〜1）とキックの強さが返る。表示に使う。
+ * - 曲は4小節：1〜2小節目は写真の上半分、3〜4小節目は下半分を左から右へ読む（beat-nujabes.js の patternD）。
+ * - frame() を毎フレーム呼ぶと、走査の位置（0〜1）、写真のどちらの半分か、キックの強さが返る。表示に使う。
  */
-import { imageToPattern } from "./beat-engine.js?v=202612011111";
-import { BeatPlayer } from "./beat-audio.js?v=202612011111";
-import { createRings } from "./beat-rings.js?v=202612011111";
+import { patternD } from "./beat-nujabes.js?v=202612011226";
+import { BeatPlayer } from "./beat-audio.js?v=202612011226";
+import { createRings } from "./beat-rings.js?v=202612011226";
 
 const KEY = "beat-on";
 
@@ -35,7 +36,7 @@ export function setupBeat({ button, rings: ringsCanvas = null, onBar = () => {} 
 
   const patternFor = (item) => {
     if (!cache.has(item.id)) {
-      cache.set(item.id, loadImage(item.thumb || item.image).then((img) => imageToPattern(img).pattern));
+      cache.set(item.id, loadImage(item.thumb || item.image).then((img) => patternD(img)));
     }
     return cache.get(item.id);
   };
@@ -86,11 +87,12 @@ export function setupBeat({ button, rings: ringsCanvas = null, onBar = () => {} 
   return {
     setItem,
     get playing() { return player.playing; },
-    /** 毎フレーム：{ scan: 走査の位置 0〜1（鳴っていなければ -1）, kick: この列でキックが鳴ったらその強さ } */
+    /** 毎フレーム：{ scan: 走査の位置 0〜1（鳴っていなければ -1）, half: 0＝上半分 / 1＝下半分 / -1＝写真全体,
+     *               kick: この列でキックが鳴ったらその強さ } */
     frame() {
       const pos = player.position();
       rings?.draw(!!pos);
-      if (!pos) { lastStep = -1; return { scan: -1, kick: 0 }; }
+      if (!pos) { lastStep = -1; return { scan: -1, half: -1, kick: 0 }; }
       let kick = 0;
       if (pos.step !== lastStep) {
         lastStep = pos.step;
@@ -104,9 +106,14 @@ export function setupBeat({ button, rings: ringsCanvas = null, onBar = () => {} 
           if (T.open[i] && !m.open) rings.hit("open", T.open[i]);
           if (T.chord[i] && !m.chord) rings.hit("chord", T.chord[i].vel);
           if (T.lead[i] && !m.lead) rings.hit("lead", T.lead[i].vel, T.lead[i].midi);
+          if (T.horn?.[i] && !m.horn) rings.hit("lead", T.horn[i].vel, T.horn[i].midi);
         }
       }
-      return { scan: (pos.step + pos.frac) / pos.p.steps, kick };
+      if (pos.p.layout === "halves") {
+        const n = pos.p.steps / 2;
+        return { scan: ((pos.step % n) + pos.frac) / n, half: Math.floor(pos.step / n), kick };
+      }
+      return { scan: (pos.step + pos.frac) / pos.p.steps, half: -1, kick };
     },
     click() { player.click(); },
   };

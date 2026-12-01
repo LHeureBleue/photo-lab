@@ -286,19 +286,199 @@ const INSTR = {
       send(bus, g, bus.rev, 0.25);
     });
   },
+  // ピアノ：下の PIANO（弦の振動を計算して作った音）を鳴らす。end でダンパーが下りる
+  piano(bus, t, midi, dur, v, dest = bus.music) {
+    const { ctx } = bus;
+    const src = ctx.createBufferSource();
+    src.buffer = pianoNote(midi);
+    const tone = ctx.createBiquadFilter();                 // 弱く弾くほど丸い音
+    tone.type = "lowpass"; tone.frequency.value = 1400 + 7000 * v * v; tone.Q.value = 0.4;
+    const g = ctx.createGain();
+    const end = t + Math.max(0.1, dur);
+    g.gain.setValueAtTime(Math.pow(v, 1.4) * 0.55, t);
+    g.gain.setTargetAtTime(0.0001, end, 0.11);
+    src.connect(tone).connect(g).connect(dest);
+    send(bus, g, bus.rev, 0.24);
+    src.start(t);
+    src.stop(Math.min(t + src.buffer.duration, end + 0.8));
+    return g;
+  },
+  // ホーン（フリューゲルホルン風）：やわらかい息の音。吹き始めは音程が少し下から入り、ふくらんでから
+  // 少し遅れてビブラートがかかる。明るさは音の大きさについていく
+  horn(bus, t, midi, dur, v) {
+    const { ctx } = bus;
+    const f = mtof(midi);
+    const end = t + Math.max(0.2, dur);
+    const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f;
+    const o2 = ctx.createOscillator(); o2.type = "triangle"; o2.frequency.value = f;
+    const m2 = ctx.createGain(); m2.gain.value = 0.6;
+    for (const osc of [o, o2]) {
+      osc.detune.setValueAtTime(-35, t);
+      osc.detune.linearRampToValueAtTime(0, t + 0.07);
+    }
+    const vib = ctx.createOscillator(); vib.frequency.value = 5.2;
+    const vibG = ctx.createGain();
+    vibG.gain.setValueAtTime(0, t);
+    vibG.gain.linearRampToValueAtTime(0, t + 0.25);
+    vibG.gain.linearRampToValueAtTime(9, t + 0.6);
+    vib.connect(vibG); vibG.connect(o.detune); vibG.connect(o2.detune);
+    // 音色：ローパス（大きさについていく）＋ 1.2kHz あたりのふくらみ（金管の鳴り）
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 0.7;
+    lp.frequency.setValueAtTime(350, t);
+    lp.frequency.linearRampToValueAtTime(900 + 1400 * v, t + 0.12);
+    lp.frequency.setValueAtTime(900 + 1400 * v, Math.max(t + 0.13, end - 0.05));
+    lp.frequency.exponentialRampToValueAtTime(400, end + 0.2);
+    const pk = ctx.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 1150; pk.Q.value = 1.1; pk.gain.value = 5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(v * 0.075, t + 0.09);
+    g.gain.linearRampToValueAtTime(v * 0.09, Math.max(t + 0.1, end - 0.1));   // 少しずつふくらむ
+    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.18);
+    o.connect(lp); o2.connect(m2).connect(lp);
+    lp.connect(pk).connect(g).connect(bus.music);
+    // 息の音
+    const br = noiseHit(bus, t, { freq: Math.min(4000, f * 3), Q: 0.8, peak: v * 0.012, decay: Math.max(0.2, dur), dest: g });
+    send(bus, g, bus.rev, 0.35);
+    send(bus, g, bus.delay, 0.1);
+    for (const x of [o, o2, vib]) { x.start(t); x.stop(end + 0.25); }
+  },
+  // 古いレコードから抜いたようなキック：808 のように伸ばさず、短く丸い
+  dustyKick(bus, t, v) {
+    const { ctx } = bus;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(56, t + 0.045);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(v * 0.8, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900;
+    o.connect(g).connect(lp).connect(bus.drums);
+    o.start(t); o.stop(t + 0.35);
+    noiseHit(bus, t, { type: "lowpass", freq: 3200, Q: 0.5, peak: v * 0.16, decay: 0.012 });   // ビーターの当たり
+    bus.duck(t, v * 0.5);
+  },
+  // スネア：胴鳴りと響き（部屋の残響を多め）。弱い音は胴だけ
+  dustySnare(bus, t, v) {
+    const { ctx } = bus;
+    const o = ctx.createOscillator(); o.type = "triangle";
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(160, t + 0.07);
+    const g = ctx.createGain();
+    env(g, t, v * 0.38, 0.002, 0.0001, t + 0.11);
+    o.connect(g).connect(bus.drums);
+    o.start(t); o.stop(t + 0.13);
+    const n = noiseHit(bus, t, { freq: 2100, Q: 0.6, peak: v * 0.42, decay: v < 0.5 ? 0.07 : 0.2 });
+    send(bus, n, bus.rev, v < 0.5 ? 0.1 : 0.45);
+  },
+  // ハイハット：小さく、やわらかく
+  softHat(bus, t, v) {
+    noiseHit(bus, t, { freq: 8500, Q: 0.9, peak: v * 0.17 * (0.85 + Math.random() * 0.3), decay: 0.035 });
+  },
 };
+
+/* ============================================================
+ * ピアノの音（PIANO）：録音した音は使わず、弦の振動を計算して作る
+ * ------------------------------------------------------------
+ * - 1つの音 = 弦の倍音（基音の2倍、3倍…）の重ね合わせ。本物の弦は高い倍音ほど少しずつ高めにずれる（inharmonic）
+ * - 高い倍音ほど早く消える。どの倍音も「最初に早く減り、そのあと長く残る」2段階で減衰する
+ * - 1つの鍵盤で2本の弦がわずかにずれて鳴り、ゆっくりうなる（左右にも少し広がる）
+ * - ハンマーの当たる位置の関係で、7〜8倍音のあたりが弱くなる
+ * - 打った瞬間のハンマーの音を少し足す
+ * 1つの音は最初の1回だけ計算し、あとは使い回す。
+ * ============================================================ */
+const PIANO = { sampleRate: 44100, partials: 18, strike: 1 / 7.3, detune: 0.9, hammer: 0.05 };
+const pianoCache = new Map();
+
+function pianoNote(midi) {
+  if (pianoCache.has(midi)) return pianoCache.get(midi);
+  const sr = PIANO.sampleRate;
+  const f0 = mtof(midi);
+  const dur = Math.max(1.4, Math.min(5, 5.2 - (midi - 36) * 0.07));
+  const N = Math.floor(sr * dur);
+  const L = new Float32Array(N), R = new Float32Array(N);
+  const B = 0.00025 * Math.pow(2, (midi - 48) / 18);          // 倍音のずれ（高い音ほど大きい）
+  let seed = midi * 9301 + 49297;
+  const rnd = () => ((seed = (seed * 233280 + 49297) % 233280) / 233280);
+
+  for (let k = 1; k <= PIANO.partials; k++) {
+    const fk = f0 * k * Math.sqrt(1 + B * k * k);
+    if (fk > sr * 0.45) break;
+    const amp = Math.pow(k, -1.35) * (0.15 + Math.abs(Math.sin(Math.PI * k * PIANO.strike)));
+    const tau1 = (dur * 0.16) / (1 + 0.32 * (k - 1));         // はじめの早い減衰（秒）
+    const tau2 = tau1 * 5.5;                                   // あとに長く残る減衰
+    for (const [side, cents] of [[0, -PIANO.detune * (0.6 + rnd() * 0.6)], [1, PIANO.detune * (0.6 + rnd() * 0.6)]]) {
+      const w = (2 * Math.PI * fk * Math.pow(2, cents / 1200)) / sr;
+      const c = Math.cos(w), s = Math.sin(w);
+      const ph = rnd() * Math.PI * 2;
+      let x = Math.cos(ph), y = Math.sin(ph);
+      let e1 = 0.68, e2 = 0.32;
+      const d1 = Math.exp(-1 / (tau1 * sr)), d2 = Math.exp(-1 / (tau2 * sr));
+      const gl = side === 0 ? 0.6 : 0.4, gr = 1 - gl;
+      for (let n = 0; n < N; n++) {
+        const v = amp * (e1 + e2) * y;
+        L[n] += v * gl; R[n] += v * gr;
+        const nx = x * c - y * s; y = x * s + y * c; x = nx;
+        e1 *= d1; e2 *= d2;
+      }
+    }
+  }
+  // ハンマーの音（ごく短い、こもったノイズ）
+  let lpv = 0;
+  const hn = Math.floor(sr * 0.008);
+  for (let n = 0; n < hn; n++) {
+    lpv += 0.25 * ((rnd() * 2 - 1) - lpv);
+    const v = lpv * PIANO.hammer * 6 * (1 - n / hn);
+    L[n] += v; R[n] += v;
+  }
+  // 立ち上がり 2ms と、終わりのフェード、音量をそろえる
+  const att = Math.floor(sr * 0.002), fade = Math.floor(sr * 0.08);
+  let peak = 0;
+  for (let n = 0; n < N; n++) {
+    const a = n < att ? n / att : n > N - fade ? (N - n) / fade : 1;
+    L[n] *= a; R[n] *= a;
+    peak = Math.max(peak, Math.abs(L[n]), Math.abs(R[n]));
+  }
+  const k = 0.8 / (peak || 1);
+  for (let n = 0; n < N; n++) { L[n] *= k; R[n] *= k; }
+  const buf = new AudioBuffer({ numberOfChannels: 2, length: N, sampleRate: sr });
+  buf.copyToChannel(L, 0); buf.copyToChannel(R, 1);
+  pianoCache.set(midi, buf);
+  return buf;
+}
+
+/** 使う音を先に計算しておく（鳴らす直前に計算すると、一瞬もたつくことがある） */
+export function preparePiano(midis) {
+  for (const m of new Set(midis)) pianoNote(m);
+}
 
 /** パターンの step 列目を、時刻 t に鳴らす予約をする */
 function scheduleStep(bus, p, step, t, sd, mute = {}) {
   const T = p.tracks;
   const on = (k) => !mute[k];
-  if (on("kick") && T.kick[step]) INSTR.kick(bus, t, T.kick[step], p.root);
-  if (on("snare") && T.snare[step]) INSTR.snare(bus, t, T.snare[step]);
-  if (on("hat") && T.hat[step]) INSTR.hat(bus, t, T.hat[step]);
+  const dusty = p.kit === "dusty";
+  // 人が叩いたような、わずかなずれ（dusty のときだけ。スネアは少し後ろへ）
+  const hum = (ms) => (dusty ? t + (Math.random() - 0.5) * ms / 1000 : t);
+  if (on("kick") && T.kick[step]) dusty ? INSTR.dustyKick(bus, hum(6), T.kick[step]) : INSTR.kick(bus, t, T.kick[step], p.root);
+  if (on("snare") && T.snare[step]) dusty ? INSTR.dustySnare(bus, hum(6) + 0.012, T.snare[step]) : INSTR.snare(bus, t, T.snare[step]);
+  if (on("hat") && T.hat[step]) dusty ? INSTR.softHat(bus, hum(10), T.hat[step]) : INSTR.hat(bus, t, T.hat[step]);
   if (on("open") && T.open[step]) INSTR.hat(bus, t, T.open[step], true);
   if (on("bass") && T.bass[step]) { const n = T.bass[step]; INSTR.bass(bus, t, n.midi, n.len * sd * 0.92, n.vel); }
-  if (on("lead") && T.lead[step]) { const n = T.lead[step]; INSTR.lead(bus, t, n.midi, n.len * sd * 0.9, n.vel); }
-  if (on("chord") && T.chord[step]) { const c = T.chord[step]; INSTR.chord(bus, t, c.notes, c.len * sd * 0.95, c.vel); }
+  if (on("lead") && T.lead[step]) {
+    const n = T.lead[step];
+    if (p.leadInstr === "piano") INSTR.piano(bus, hum(8), n.midi, n.len * sd * 0.95, n.vel);
+    else INSTR.lead(bus, t, n.midi, n.len * sd * 0.9, n.vel);
+  }
+  if (on("chord") && T.chord[step]) {
+    const c = T.chord[step];
+    if (p.chordInstr === "piano") c.notes.forEach((m, k) => INSTR.piano(bus, t + k * 0.009 + Math.random() * 0.004, m, c.len * sd, c.vel * (k === c.notes.length - 1 ? 0.62 : 0.5)));
+    else INSTR.chord(bus, t, c.notes, c.len * sd * 0.95, c.vel);
+  }
+  if (on("horn") && T.horn?.[step]) {
+    const h = T.horn[step];
+    if (p.hornInstr === "lead") INSTR.lead(bus, t, h.midi, h.len * sd * 0.9, h.vel * 0.8);   // D：ホーンの役をエレピのメロディの音で
+    else INSTR.horn(bus, t, h.midi, h.len * sd, h.vel);
+  }
 }
 
 const swingOffset = (p, step, sd) => (step % 2 ? p.swing * sd * 0.5 : 0);

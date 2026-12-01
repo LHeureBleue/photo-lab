@@ -8,6 +8,19 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
+/** ビートの走査線の見え方（beat/beat-link.js で音を鳴らしているときだけ出る） */
+export const SCAN = {
+  line: 0.14,        // 線の明るさ（前は 0.35）
+  tail: 0.04,        // 線のうしろに残る光の明るさ（前は 0.1）
+  width: 0.003,      // 線の太さ（写真の幅に対して。前は 0.004）
+  tailLength: 45,    // 残る光の短さ（大きいほど短い）
+  fade: 0.14,        // 上半分・下半分だけを走るとき、真ん中の区切りに向かって線が薄れていく長さ（写真の高さに対して）
+  // ほんの少しのギザギザ（アナログ感）：線の位置を、高さごとにごくわずかに左右へずらす
+  jitter: 0.0012,    // ずれの大きさ（写真の幅に対して。線の太さの半分以下）
+  jitterDensity: 70, // ギザギザの細かさ（写真の高さあたりの折れ目の数）
+  jitterSpeed: 8,    // ギザギザの形が変わる回数（1秒あたり。0 で動かない）
+};
+
 /** 裏面に印字する名前 */
 export const BACK_PRINT = "Uda Toma";
 
@@ -233,17 +246,31 @@ export async function createPhotoPrint(item, renderer, size = 2, { lite = false 
     map: backTex, roughness: 0.95, emissive: 0xffffff, emissiveMap: backTex, emissiveIntensity: 0.22,
   });
   // ビートの走査線（beat/beat-link.js）：写真の面の上を、左から右へ細い光が通る。-1 で消える
-  const scanU = { value: -1 };
+  // half：0＝上半分だけ、1＝下半分だけ、-1＝写真の縦いっぱい
+  const scanU = { value: -1 }, halfU = { value: -1 }, timeU = { value: 0 };
   front.onBeforeCompile = (sh) => {
     sh.uniforms.uScan = scanU;
+    sh.uniforms.uHalf = halfU;
+    sh.uniforms.uTime = timeU;
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uScan;")
+      .replace("#include <common>", `#include <common>
+        uniform float uScan;
+        uniform float uHalf;
+        uniform float uTime;
+        float scanHash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }`)
+      // hm：上半分・下半分だけを走るときは、真ん中の区切りでぷつりと切らず、区切りに向かってなめらかに薄れさせる
+      // （シェーダーの中には日本語を書かない。ブラウザによっては読み込めなくなるため）
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        if (uScan >= 0.0) {
-          float d = uScan - vMapUv.x;
-          float line = 1.0 - smoothstep(0.0, 0.004, abs(d));
-          float tail = d > 0.0 ? exp(-d * 45.0) : 0.0;
-          totalEmissiveRadiance += vec3(line * 0.35 + tail * 0.1);
+        float hm = uHalf < 0.0 ? 1.0
+          : uHalf < 0.5 ? smoothstep(0.5, 0.5 + ${SCAN.fade.toFixed(3)}, vMapUv.y)
+          : 1.0 - smoothstep(0.5 - ${SCAN.fade.toFixed(3)}, 0.5, vMapUv.y);
+        if (uScan >= 0.0 && hm > 0.0) {
+          float jy = vMapUv.y * ${SCAN.jitterDensity.toFixed(1)} + mod(floor(uTime * ${SCAN.jitterSpeed.toFixed(1)}), 97.0) * 7.13;
+          float jz = mix(scanHash1(floor(jy)), scanHash1(floor(jy) + 1.0), fract(jy));   // zigzag
+          float d = uScan - vMapUv.x + (jz - 0.5) * 2.0 * ${SCAN.jitter.toFixed(5)};
+          float line = 1.0 - smoothstep(0.0, ${SCAN.width.toFixed(4)}, abs(d));
+          float tail = d > 0.0 ? exp(-d * ${SCAN.tailLength.toFixed(1)}) : 0.0;
+          totalEmissiveRadiance += vec3(line * ${SCAN.line.toFixed(3)} + tail * ${SCAN.tail.toFixed(3)}) * hm;
         }`);
   };
   // BoxGeometry の面の順番：+x, -x, +y, -y, +z(表), -z(裏)
@@ -264,7 +291,7 @@ export async function createPhotoPrint(item, renderer, size = 2, { lite = false 
     pos.needsUpdate = true;
     geo.computeVertexNormals();
   };
-  mesh.userData.setScan = (x) => { scanU.value = x; };
+  mesh.userData.setScan = (x, half = -1) => { scanU.value = x; halfU.value = half; timeU.value = (performance.now() / 1000) % 1000; };
   return mesh;
 }
 
